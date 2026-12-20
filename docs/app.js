@@ -583,7 +583,7 @@
 
   // ──────────────────────────── 선반 (커버플로우 3D) ────────────────────────────
   const SHELF = {
-    pos: 0, target: 0,
+    pos: 0, target: 0, vel: 0,
     pool: [], span: 3,
     C: 100, H: 162, D: 26, cx: 0, baselineY: 0, stageW: 0, stageH: 0,
     lift: 0, liftActive: false,
@@ -710,11 +710,16 @@
   function stepShelf(dt) {
     const n = state.tracks.length; if (!n) return;
     if (!SHELF.dragging) {
+      // 감쇠 스프링(임계 감쇠) — 손을 뗄 때의 속도를 그대로 이어받아 끊김 없이 중앙으로 안착한다
       const diff = SHELF.target - SHELF.pos;
-      if (Math.abs(diff) > 0.0004) {
-        SHELF.pos += diff * (1 - Math.exp(-dt * 13));
-        if (Math.abs(SHELF.target - SHELF.pos) <= 0.0004) SHELF.pos = SHELF.target;
-      } else SHELF.pos = SHELF.target;
+      if (Math.abs(diff) > 0.0004 || Math.abs(SHELF.vel) > 0.004) {
+        const K = 150, C = 2 * Math.sqrt(K);
+        SHELF.vel += (diff * K - SHELF.vel * C) * dt;
+        SHELF.pos += SHELF.vel * dt;
+        if (SHELF.pos < -0.25) { SHELF.pos += (-0.25 - SHELF.pos) * Math.min(1, dt * 18); SHELF.vel *= 0.5; }
+        if (SHELF.pos > n - 1 + 0.25) { SHELF.pos += (n - 1 + 0.25 - SHELF.pos) * Math.min(1, dt * 18); SHELF.vel *= 0.5; }
+        if (Math.abs(SHELF.target - SHELF.pos) <= 0.0004 && Math.abs(SHELF.vel) <= 0.004) { SHELF.pos = SHELF.target; SHELF.vel = 0; }
+      } else { SHELF.pos = SHELF.target; SHELF.vel = 0; }
     }
     if (!SHELF.liftActive && SHELF.lift !== 0) {
       SHELF.lift += (0 - SHELF.lift) * (1 - Math.exp(-dt * 15));
@@ -763,11 +768,12 @@
       if (np < 0) np = np * 0.25;
       if (np > maxI) np = maxI + (np - maxI) * 0.25;
       SHELF.pos = np; SHELF.target = np;
-      d.velPx = d.velPx * 0.6 + ((e.clientX - d.lx) / dt) * 0.4;
+      d.velPx = d.velPx * 0.6 + ((e.clientX - d.lx) * 1000 / dt) * 0.4;
+      SHELF.vel = clamp(-d.velPx / unit, -5, 5);
     } else if (d.mode === 'lift' || d.mode === 'drop') {
       const maxUp = SHELF.stageH * 0.42, maxDown = SHELF.stageH * 0.56;
       SHELF.lift = clamp(d.lift0 + dy, -maxUp, maxDown);
-      d.velPy = d.velPy * 0.55 + ((e.clientY - d.ly) / dt) * 0.45;
+      d.velPy = d.velPy * 0.55 + ((e.clientY - d.ly) * 1000 / dt) * 0.45;
     }
     d.lx = e.clientX; d.ly = e.clientY; d.lt = now;
     return true;
@@ -782,7 +788,7 @@
         const center = clamp(Math.round(SHELF.pos), 0, maxI);
         if (d.idx !== center) {
           sfx.unlock(); sfx.click(0.3);
-          SHELF.target = clamp(d.idx, 0, maxI);
+          SHELF.vel = 0; SHELF.target = clamp(d.idx, 0, maxI);
         } else onCenterTap();
       }
       return;
@@ -797,6 +803,7 @@
       tgt = clamp(tgt, 0, maxI);
       if (tgt !== Math.round(SHELF.pos)) { sfx.unlock(); sfx.click(0.28); }
       SHELF.target = tgt;
+      SHELF.vel = clamp(vIdx, -5, 5);
     } else if (d.mode === 'lift' || d.mode === 'drop') {
       SHELF.liftActive = false;
       const moved = Math.abs(SHELF.lift);
@@ -835,6 +842,8 @@
     bayTape.style.height = th + 'px';
     bayTape.style.left = left + 'px';
     bayTape.style.top = top + 'px';
+    // 문(-28deg)이 열렸을 때 윗테두리가 베이 높이의 약 15% 지점에 앉도록 시점 거리를 베이 높이에 비례시킨다(390px에서 760px)
+    bayEl.style.perspective = Math.round(H * 2.1) + 'px';
     bayEl.style.setProperty('--hub-l', (left + tw * 0.285).toFixed(1) + 'px');
     bayEl.style.setProperty('--hub-r', (left + tw * 0.695).toFixed(1) + 'px');
     bayEl.style.setProperty('--hub-y', (top + th * 0.508).toFixed(1) + 'px');
@@ -842,27 +851,25 @@
     bayEl.style.setProperty('--mech-h', mechH + 'px');
   }
 
+  // 유리문은 사라지지 않는다 — 아래 경첩을 축으로 앞으로 살짝 젖혀진 채(-28deg) 유리 반사와 함께 남아 있고,
+  // 닫힐 때는 한 번만 살짝 눌리며(1.6deg) 철컥 돌아와 0deg에 멈춘다.
+  const DOOR_OPEN_DEG = -28;
   let doorAnim = null;
   function openDoor() {
     try { if (doorAnim) doorAnim.cancel(); } catch (e) {}
     doorAnim = door.animate([
-      { transform: 'rotateX(0deg)', opacity: 1, offset: 0, easing: 'cubic-bezier(.5,.02,.4,1)' },
-      { transform: 'rotateX(-10deg)', opacity: 1, offset: .14 },
-      { transform: 'rotateX(-78deg)', opacity: 1, offset: .80 },
-      { transform: 'rotateX(-84deg)', opacity: 0, offset: 1 }
-    ], { duration: 440, fill: 'forwards' });
+      { transform: 'rotateX(0deg)', opacity: 1, offset: 0 },
+      { transform: `rotateX(${DOOR_OPEN_DEG}deg)`, opacity: 1, offset: 1 }
+    ], { duration: 380, easing: 'cubic-bezier(.22,1,.36,1)', fill: 'forwards' });
     return finished(doorAnim);
   }
   function closeDoor() {
     try { if (doorAnim) doorAnim.cancel(); } catch (e) {}
     doorAnim = door.animate([
-      { transform: 'rotateX(-84deg)', opacity: 0, offset: 0, easing: 'cubic-bezier(.45,.02,.55,.75)' },
-      { transform: 'rotateX(-24deg)', opacity: 1, offset: .22, easing: 'linear' },
-      { transform: 'rotateX(3.6deg)', opacity: 1, offset: .66, easing: 'ease-out' },
-      { transform: 'rotateX(-1.4deg)', offset: .82, easing: 'ease-in-out' },
-      { transform: 'rotateX(.5deg)', offset: .92, easing: 'ease-in-out' },
-      { transform: 'rotateX(0deg)', offset: 1 }
-    ], { duration: 560, fill: 'forwards' });
+      { transform: `rotateX(${DOOR_OPEN_DEG}deg)`, opacity: 1, offset: 0, easing: 'cubic-bezier(.45,.05,.25,1)' },
+      { transform: 'rotateX(1.6deg)', opacity: 1, offset: .72, easing: 'cubic-bezier(.3,0,.3,1)' },
+      { transform: 'rotateX(0deg)', opacity: 1, offset: 1 }
+    ], { duration: 400, fill: 'forwards' });
     return finished(doorAnim);
   }
 
@@ -1059,7 +1066,7 @@
     // 가로 테이프가 선반 아래(발치)에서 큼직하게 나타나 덱 위에서 수직으로 내려와 안착한다
     const toRect = bayTape.getBoundingClientRect();
     const dropDist = Math.round(Math.min(260, toRect.top * 0.58));
-    const sc0 = 1.12;
+    const sc0 = 1.1;
 
     flyEl.innerHTML = '';
     const card = flyCard(track, 0, { left: toRect.left, top: toRect.top, width: toRect.width, height: toRect.height });
@@ -1070,29 +1077,24 @@
     openDoor();
     await wait(70);
     sfx.paperSlide();
+    // 위에서 부드럽게 감속해 내려와, 슬롯에 3px만 살짝 눌렸다가 반듯하게 안착한다(1회 서스펜션).
+    // fly-card와 bay-tape는 같은 크기·그림자·좌표라 전환 순간 0px 오차로 이어진다.
     const a = card.animate([
-      { transform: `translate3d(0, ${-dropDist}px, 0) scale(${sc0}) rotate(-1.2deg)`, opacity: 0, offset: 0, easing: 'cubic-bezier(.25,.6,.3,1)' },
-      { transform: `translate3d(0, ${(-dropDist * 0.86).toFixed(1)}px, 0) scale(${(sc0 * 0.99).toFixed(3)}) rotate(-1deg)`, opacity: 1, offset: .10, easing: 'cubic-bezier(.42,.05,.5,.95)' },
-      { transform: 'translate3d(0, 9px, 0) scale(.995) rotate(0deg)', opacity: 1, offset: .80, easing: 'ease-out' },
-      { transform: 'translate3d(0, -4px, 0) scale(1) rotate(0deg)', opacity: 1, offset: .90, easing: 'ease-in-out' },
-      { transform: 'translate3d(0, 0, 0) scale(1) rotate(0deg)', opacity: 1, offset: 1 }
-    ], { duration: 660, fill: 'forwards' });
+      { transform: `translate3d(0, ${-dropDist}px, 0) scale(${sc0})`, opacity: 0, offset: 0, easing: 'cubic-bezier(.16,.72,.28,1)' },
+      { transform: `translate3d(0, ${(-dropDist * 0.80).toFixed(1)}px, 0) scale(${(sc0 * .975).toFixed(3)})`, opacity: 1, offset: .12, easing: 'cubic-bezier(.3,.08,.3,1)' },
+      { transform: 'translate3d(0, 3px, 0) scale(.997)', opacity: 1, offset: .74, easing: 'cubic-bezier(.3,0,.3,1)' },
+      { transform: 'translate3d(0, 0px, 0) scale(1)', opacity: 1, offset: 1 }
+    ], { duration: 620, fill: 'forwards' });
     await finished(a);
 
     flyEl.innerHTML = '';
     bayTape.classList.add('is-in');
-    try {
-      bayTape.animate([
-        { transform: 'translateY(-7px) scale(1.015)' },
-        { transform: 'translateY(0) scale(1)' }
-      ], { duration: 230, easing: 'cubic-bezier(.2,.9,.3,1)' });
-    } catch (e) {}
     sfx.clunk(); vib(16);
     await wait(90);
 
     closeDoor();
-    setTimeout(() => { sfx.doorClose(); vib(8); }, 330);
-    await wait(560);
+    setTimeout(() => { sfx.doorClose(); vib(8); }, 280);
+    await wait(430);
 
     state.phase = 'idle';
     updateButtons();
@@ -1128,13 +1130,15 @@
       flyEl.appendChild(card);
       bayTape.classList.remove('is-in');
       sfx.paperSlide();
+      // 열린 문 위로 16px 선행 리프트 후, 부드러운 호를 그리며 선반 중앙 크기로 줄어들어 흡수된다.
       const a = card.animate([
-        { transform: 'translate3d(0,0,0) scale(1)', opacity: 1, offset: 0, easing: 'cubic-bezier(.3,.05,.35,1)' },
-        { transform: `translate3d(${(dxc * .55).toFixed(1)}px, ${(dyc * .55).toFixed(1)}px, 0) scale(${((1 + sc) / 2).toFixed(3)})`, opacity: 1, offset: .55, easing: 'cubic-bezier(.35,.05,.3,1)' },
-        { transform: `translate3d(${dxc.toFixed(1)}px, ${dyc.toFixed(1)}px, 0) scale(${sc.toFixed(3)})`, opacity: 1, offset: .86, easing: 'ease-out' },
-        { transform: `translate3d(${(dxc * 1.03).toFixed(1)}px, ${(dyc * 1.03).toFixed(1)}px, 0) scale(${(sc * .84).toFixed(3)})`, opacity: 0, offset: 1 }
-      ], { duration: 680, fill: 'forwards' });
-      setTimeout(() => { closeDoor(); setTimeout(() => sfx.doorClose(), 320); }, 360);
+        { transform: 'translate3d(0px, 0px, 0) scale(1)', opacity: 1, offset: 0, easing: 'cubic-bezier(.32,0,.2,1)' },
+        { transform: `translate3d(${(dxc * .06).toFixed(1)}px, ${(dyc * .06 - 16).toFixed(1)}px, 0) scale(1.03)`, opacity: 1, offset: .2, easing: 'cubic-bezier(.32,0,.2,1)' },
+        { transform: `translate3d(${(dxc * .8).toFixed(1)}px, ${(dyc * .8 - 10).toFixed(1)}px, 0) scale(${(sc + (1 - sc) * .22).toFixed(3)})`, opacity: 1, offset: .68, easing: 'cubic-bezier(.25,.1,.25,1)' },
+        { transform: `translate3d(${dxc.toFixed(1)}px, ${dyc.toFixed(1)}px, 0) scale(${sc.toFixed(3)})`, opacity: 1, offset: .9, easing: 'cubic-bezier(.4,0,.6,1)' },
+        { transform: `translate3d(${dxc.toFixed(1)}px, ${(dyc - 3).toFixed(1)}px, 0) scale(${(sc * .82).toFixed(3)})`, opacity: 0, offset: 1 }
+      ], { duration: 640, fill: 'forwards' });
+      setTimeout(() => { closeDoor(); setTimeout(() => sfx.doorClose(), 280); }, 300);
       await finished(a);
       flyEl.innerHTML = '';
     } else {
@@ -1142,12 +1146,8 @@
       await wait(420);
     }
 
-    const centerSlot = SHELF.pool.find(s => s.k === 0);
-    if (centerSlot) {
-      try { centerSlot.el.animate([{ filter: 'brightness(1.5)' }, { filter: 'brightness(1)' }], { duration: 320, easing: 'ease-out' }); } catch (e) {}
-    }
     sfx.clunk(); vib(12);
-    await wait(220);
+    await wait(180);
 
     bayTape.innerHTML = ''; bayTape.classList.remove('is-in');
     dk.els = null; dk.loaded = false; dk.status = 'stopped'; dk.position = 0;
@@ -1177,12 +1177,12 @@
     bayTape.classList.add('is-in');
     try {
       bayTape.animate([
-        { opacity: 0.25, transform: 'translateY(-7px) scale(.985)' },
+        { opacity: 0.15, transform: 'translateY(3px) scale(.994)' },
         { opacity: 1, transform: 'translateY(0) scale(1)' }
-      ], { duration: 230, easing: 'cubic-bezier(.2,.75,.3,1)' });
+      ], { duration: 240, easing: 'cubic-bezier(.22,.61,.36,1)' });
     } catch (e) {}
     sfx.unlock(); sfx.click(0.26);
-    setTimeout(() => { if (state.phase === 'switching') { state.phase = 'idle'; maybeSyncDeck(); } updateButtons(); }, 240);
+    setTimeout(() => { if (state.phase === 'switching') { state.phase = 'idle'; maybeSyncDeck(); } updateButtons(); }, 250);
     updateButtons();
   }
 
@@ -1209,7 +1209,7 @@
     d.dy = clamp(dy, -60, 60);
     const now = performance.now();
     const dt = Math.max(1, now - d.lt);
-    d.vel = d.vel * 0.5 + ((e.clientY - d.ly) / dt) * 0.5;
+    d.vel = d.vel * 0.5 + ((e.clientY - d.ly) * 1000 / dt) * 0.5;
     d.ly = e.clientY; d.lt = now;
     return true;
   }
@@ -1368,7 +1368,7 @@
     window.addEventListener('pointercancel', e => {
       if (shDrag && e.pointerId === shDrag.pid) {
         const d = shDrag; shDrag = null;
-        if (d.mode === 'scroll') { SHELF.dragging = false; SHELF.target = clamp(Math.round(SHELF.pos), 0, state.tracks.length - 1); }
+        if (d.mode === 'scroll') { SHELF.dragging = false; SHELF.vel = 0; SHELF.target = clamp(Math.round(SHELF.pos), 0, state.tracks.length - 1); }
         if (d.mode === 'lift' || d.mode === 'drop') SHELF.liftActive = false;
       }
       if (bayDrag && e.pointerId === bayDrag.pid) bayDrag = null;
@@ -1465,7 +1465,7 @@
       shelfProgress: 0.16 + ((i * 37) % 60) / 100
     }));
     state.tracks = tracks;
-    SHELF.pos = 0; SHELF.target = 0; SHELF.base = -1; SHELF.reflIdx = -1; SHELF.lastPos = -999;
+    SHELF.pos = 0; SHELF.target = 0; SHELF.vel = 0; SHELF.base = -1; SHELF.reflIdx = -1; SHELF.lastPos = -999;
     const banner = $('#native-banner'); if (banner) banner.hidden = true;
     updateShelf(true);
   }
@@ -1516,7 +1516,7 @@
 
   function loadDemoTracks() {
     state.tracks = DEMO_TRACKS.map(t => Object.assign({ demo: true }, t));
-    SHELF.pos = 0; SHELF.target = 0; SHELF.base = -1; SHELF.reflIdx = -1; SHELF.lastPos = -999;
+    SHELF.pos = 0; SHELF.target = 0; SHELF.vel = 0; SHELF.base = -1; SHELF.reflIdx = -1; SHELF.lastPos = -999;
   }
 
   // 검증용 (테스트 스크립트 전용)
@@ -1524,7 +1524,7 @@
     idx = clamp(idx, 0, state.tracks.length - 1);
     SHELF.target = idx;
     if (immediate) {
-      SHELF.pos = idx; SHELF.dragging = false; SHELF.lastPos = -999;
+      SHELF.pos = idx; SHELF.vel = 0; SHELF.dragging = false; SHELF.lastPos = -999;
       updateShelf(true);
       if (state.deck.loaded && state.deck.idx !== idx && state.phase === 'idle') switchDeckTrack(idx);
     }
