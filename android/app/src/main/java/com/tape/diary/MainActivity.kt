@@ -110,12 +110,19 @@ class MainActivity : Activity() {
     }
 
     fun sendTracksToWeb() {
-        val json = TrackRepository.query(this)
         if (!pageLoaded) {
             pendingTracks = true
             return
         }
-        JsBridge.sendTracks(json)
+        if (!hasAudioPermission()) {
+            JsBridge.sendTracks("[]")
+            return
+        }
+        // 앨범아트 조회(썸네일·임베디드 이미지)가 들어가서 메인 스레드 밖에서 읽는다
+        Thread {
+            val json = TrackRepository.query(applicationContext)
+            JsBridge.sendTracks(json)
+        }.start()
     }
 
     override fun onResume() {

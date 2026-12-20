@@ -3,7 +3,18 @@
 폰에 저장된 음원을, 카세트테이프를 덱에 꽂아 듣는 것처럼 재생하는 안드로이드 음악 앱입니다.
 
 - **웹 미리보기 (4차 화이트 덱)**: https://marvel090510-netizen.github.io/tape-diary/
-- **APK 바로 받기 (4차 debug)**: https://marvel090510-netizen.github.io/tape-diary/apk/tape-diary-debug.apk (Android 7.0 이상)
+- **APK 바로 받기 (5차 debug)**: https://marvel090510-netizen.github.io/tape-diary/apk/tape-diary-debug.apk (Android 7.0 이상)
+
+## 5차 (2026-12-21) — 실제 음원 넣기·재생 연결 · 재질 테마(SILVER / METAL)
+
+4차의 화이트 실버 덱 화면·연출(실버 덱, 5버튼, 주황 도트 VFD, 화이트 선반, 케이스 7개, 삽입/꺼내기)은 그대로 두고, 진짜 음악을 넣어 듣는 부분과 다크 건메탈 테마를 붙였습니다.
+
+- **웹(사파리·아이패드 포함) — 기기 파일로 음악 넣기**: 설정 → `기기에서 음악 추가` 또는 오른쪽 아래 작은 실버 버튼 `+ 음악 추가` → `<input type="file" accept="audio/*" multiple>`. 고른 파일마다 제목·아티스트·앨범·커버를 읽어(로컬 사본 `web/vendor/jsmediatags.min.js` v3.9.7 — ID3v1, ID3v2.2/2.3/2.4, MP4/M4A `covr`, FLAC `PICTURE`, 네트워크 없음) 덱 카세트 라벨·선반 표지·스파인에 앨범아트를 띄웁니다. 넣은 곡은 선반 맨 앞(새 케이스)에 추가되고, 데모 7곡은 뒤에 남습니다. 메타데이터가 없으면 파일명이 제목(아티스트는 `알 수 없는 아티스트`).
+- **파일 보관 방식**: 고른 파일은 브라우저 메모리(Blob URL)에만 올라가고 어디에도 업로드하지 않습니다. **새로고침하면 사라지니** 설정 시트·추가 직후 토스트·README에 안내를 넣었습니다. (Android 앱은 기기의 MediaStore를 직접 읽어 다시 열어도 그대로 있습니다.)
+- **실제 재생 (웹)**: `Audio` 객체 하나를 만들어 재사용하고(사파리·iOS 제스처 안에서 `play()`), Web Audio `AnalyserNode`를 붙여 VFD 이퀄라이저 18칸이 **실제 음량**에 따라 움직입니다. VFD 하단 오른쪽에 경과 시간(`m:ss`)이 흐르고, 릴 회전·테이프 팩·PLAY 백색광은 재생/일시정지/REW·FF에 연동됩니다. `▶ PLAY`(일시정지·이어듣기), `□ STOP`(처음으로), `◀◀ REW`/`▶▶ FF` (짧은 탭 ±5초, 홀드: **재생 중 FF는 2배속**, REW·정지 중 FF는 18배속 탐색), `⏏ EJECT`, 재생 중 선반 넘겨 곡 전환, 곡 끝나면 `ended`.
+- **안드로이드 — 폰에 있는 음악 자동으로**: 앱을 열면 `READ_MEDIA_AUDIO`(Android 13+) / `READ_EXTERNAL_STORAGE`(12 이하)를 요청하고, 허용하면 MediaStore에서 곡 목록(제목·아티스트·앨범·길이·ID)을 읽어 WebView에 내려줍니다. 앨범아트는 `ContentResolver.loadThumbnail`(API 29+) → 실패 시 `MediaMetadataRetriever.embeddedPicture` 로 JPEG data URL을 만들어 `albumId`당 한 번만 전송(같은 앨범 곡은 JS가 공유). ExoPlayer(Media3)는 폰 음악 목록을 대기열로 쥐고 있어 **곡이 끝나면 다음 곡이 이어서** 재생되고, 덱·VFD·선반도 그 곡으로 따라옵니다. 레벨은 `LevelAudioProcessor`의 좌/우 RMS가 VFD 이퀄라이저로 흐릅니다. 폰 음악이 있을 때는 데모 7곡 대신 폰 음악이 선반에 바로 보입니다.
+- **재질 테마 (SILVER 기본 · METAL)**: 설정 → `재질`의 `SILVER / METAL` 스위치(은은한 작은 세그먼트)로 한 번에 바꿉니다. 기본은 지금의 은색 알루미늄이고, `METAL`은 같은 구도·5버튼·도트 VFD·선반을 유지한 채 배경·패널·키캡·나사·선반만 다크 건메탈/브러시드 스틸로 바꾸고 VFD 주황 발광과 선반 반사를 더 또렷하게, `응답하라 1972` 각인을 밝은 은회색으로 토글합니다. `html[data-theme="metal"]` CSS 변수/오버라이드로 묶었고 선택은 `localStorage` 키 `tapeDiary.theme.v1`에 저장됩니다. 메탈에서도 음악 추가 버튼·재생 상태·설정 UI가 그대로 동작합니다.
+- **검증**: 헤드리스 크로미움 390×844 터치 모드에서 실제 MP3(ID3v2.3/2.4)·M4A·FLAC·WAV(무태그) 파일을 넣어 메타데이터·커버·재생·시간 진행·이퀄라이저 반응·REW/FF·곡 전환·STOP·EJECT·테마 전환/저장을 확인했고, 360×640·1024×1366(아이패드) 은색/메탈 양쪽 레이아웃 넘침 0·콘솔 에러 0. 스크린샷은 `downloads/td5-*.png`. 안드로이드 실기기 테스트는 하지 못했고, 네이티브 브리지는 모의 `NativePlayer`로만 검증했습니다.
 
 ## 4차 (2026-12-21) — 시안 `IMG_1348`과 1:1, 화이트 실버 카세트 덱
 
@@ -55,10 +66,11 @@
 ## 구성
 
 ```
-web/                 웹 UI 4차 결과물 (빌드 도구 없음 · index.html을 그대로 열어도 동작)
+web/                 웹 UI 5차 결과물 (빌드 도구 없음 · index.html을 그대로 열어도 동작)
   index.html
   style.css
   app.js
+  vendor/jsmediatags.min.js   메타데이터/커버 로컬 파서 (v3.9.7, BSD-3-Clause)
 android/             안드로이드 껍데기 (Kotlin · Gradle Kotlin DSL · WebView + Media3 ExoPlayer)
   app/src/main/java/com/tape/diary/...
 .github/workflows/
@@ -67,20 +79,20 @@ android/             안드로이드 껍데기 (Kotlin · Gradle Kotlin DSL · W
 docs/                GitHub Pages 배포본 (web/ 미러 + docs/apk/tape-diary-debug.apk)
 ```
 
-## 데모 모드와 안드로이드 브리지
+## 음원 재생과 안드로이드 브리지
 
-- 브라우저에서 열면 **데모 모드**로 동작합니다. 무음 데모 테이프 7개가 기본으로 있고, 4차에서도 애니메이션 확인용으로만 씁니다. 실제 음원 추가·재생(파일 선택기 `accept="audio/*"` · MediaStore · ExoPlayer)은 다음 차에 다시 붙입니다.
-- 안드로이드 WebView에서는 `window.NativePlayer` 브리지가 있으면 네이티브 모드로 들어가는 입구가 그대로 남아 있습니다(4차에는 호출하지 않음 · 데모 모드로 동작).
+- 브라우저에서 열면 무음 데모 테이프 7개가 기본으로 있고, `+ 음악 추가`로 기기 파일을 넣으면 그 곡들이 앞에 붙습니다(파일은 메모리 전용).
+- 안드로이드 WebView에서는 `window.NativePlayer`가 있으면 네이티브 모드가 되어 데모 대신 폰의 MediaStore 음악을 불러오고 ExoPlayer로 재생합니다. 기존 브리지 계약을 그대로 지켰고, 목록 항목에 `albumId`·`art`(data URL)만 덧붙였습니다.
 
 | 방향 | 이름 | 내용 |
 |---|---|---|
 | JS → Native | `requestPermission()` | 음원 접근 권한 요청 (`READ_MEDIA_AUDIO` / API 32 이하 `READ_EXTERNAL_STORAGE`) |
-| JS → Native | `listTracks()` | MediaStore 음원 목록 JSON 문자열 |
-| JS → Native | `playTrack(id)` / `pause()` / `resume()` / `stop()` / `seekTo(ms)` | ExoPlayer 제어 |
-| JS → Native | `getPosition()` / `getDuration()` | 진행 상태(ms) |
-| Native → JS | `window.TapeNative.onTracks(json)` | 권한 허용 후 음원 목록 |
-| Native → JS | `window.TapeNative.onState(json)` | 재생 상태 `{status, position, duration, trackId}` |
-| Native → JS | `window.TapeNative.onLevel(l, r)` | 좌/우 음량 레벨(0~1) |
+| JS → Native | `listTracks()` | MediaStore 음원 목록 JSON 문자열 (동기 · 초기화에서는 `onTracks` 콜백 경로를 씀) |
+| JS → Native | `playTrack(id)` / `pause()` / `resume()` / `stop()` / `seekTo(ms)` | ExoPlayer 제어. `playTrack`은 폰 음악 전체를 대기열로 쥐어 곡 끝 → 다음 곡 |
+| JS → Native | `getPosition()` / `getDuration()` / `isPlaying()` | 진행 상태(ms) |
+| Native → JS | `window.TapeNative.onTracks(json)` | 권한 허용 후 음원 목록. 항목 `{id, title, artist, album, albumId, duration, art?}` — `art`는 앨범 첫 곡에만 `data:image/jpeg;base64,...` |
+| Native → JS | `window.TapeNative.onState(json)` | 재생 상태 `{status, position, duration, trackId}` (`playing`/`paused`/`buffering`/`ended`/`stopped`) |
+| Native → JS | `window.TapeNative.onLevel(l, r)` | 좌/우 음량 레벨(0~1) → VFD 이퀄라이저 |
 | Native → JS | `window.TapeNative.onError(msg)` | 오류 메시지 |
 
 ## APK 받기·설치
@@ -102,8 +114,8 @@ docs/                GitHub Pages 배포본 (web/ 미러 + docs/apk/tape-diary-d
 
 ## 다음 차에 남긴 것
 
-- 안드로이드 실기기 설치·권한·재생·알림 컨트롤·백그라운드 재생 실측 확인
-- 실제 음원 재생 연결: MediaStore 목록·권한·ExoPlayer·파일 선택기
+- 안드로이드 실기기 설치·권한·MediaStore 목록·앨범아트·재생·다음 곡·알림 컨트롤·백그라운드 재생 실측 확인
+- 웹에서 넣은 곡의 새로고침 유지(원하면 IndexedDB 보관) — 지금은 메모리 전용
 - MediaStore 정렬 기준 선택(최근 추가순 / 이름순 / 폴더별)과 검색
 - 잠금화면·알림창 모양 다듬기, 이어폰 버튼 동작 확인
 - 앱 아이콘·스플래시·배포용 릴리스 키

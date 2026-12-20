@@ -88,3 +88,13 @@
 - **버튼 애니메이션**: 3px 하강 + 베젤 1px + 85ms 스프링 오버슈트 복귀. PLAY 재생 중 백색광, STOP 짧은 딸깍 광, EJECT 문 열림 동안 눌림 유지, REW/FF 누름 유지 + 18배속 릴.
 - **VFD 점등 연출**: 왼쪽부터 26ms 간격 셀 점등(깜빡임→안정), 오렌지 번짐 플래시, 곡 변경 시 흐려졌다 꺼짐, 긴 제목 느린 마퀴, 카운터 팝, 이퀄라이저 감쇠, 전원 OFF 0.2초 잔상.
 - **유지**: 데모 무음(`FEATURES.audio=false`), `window.NativePlayer`/`window.TapeNative` 계약, `tapeDiary.labels.v1`, Web Audio 합성음, 빌드 도구 없음.
+
+## 5차 방향 (2026-12-21, 태겸 님 지시)
+
+4차 화이트 실버 덱 디자인은 그대로 두고, "음원 넣는 것도 만들어 줘" + 통화 추가 요청 "그리고 그 메탈, 메탈 느낌으로 좀 해 줘"(테마로).
+
+- **웹 파일 넣기**: 설정/아래쪽 작은 `+ 음악 추가` 버튼 → 기기 파일 선택(`accept="audio/*"` multiple). `web/vendor/jsmediatags.min.js`(로컬 사본)로 ID3v1/v2.2/2.3/2.4·MP4 covr·FLAC PICTURE의 제목·아티스트·커버 추출 → 덱 카세트 라벨·선반 표지·스파인에 반영. 넣은 곡은 앞에, 데모 7곡은 뒤에. 메모리 전용(새로고침 시 사라짐 안내).
+- **실제 재생**: `Audio` 1개 재사용 + Web Audio `AnalyserNode` 이퀄라이저, VFD 오른쪽 경과 시간(m:ss), 릴 속도 연동. PLAY/일시정지/STOP/REW/FF(짧은 탭 ±5초, 홀드 시 재생 중 FF 2배속·그 외 18배속 탐색)/EJECT/곡 전환. `FEATURES.audio = true`.
+- **안드로이드**: MediaStore 목록 + 앨범아트(loadThumbnail → MediaMetadataRetriever, data URL · albumId 공유) → `TapeNative.onTracks`. ExoPlayer 대기열로 곡 끝 → 다음 곡, `onState`의 trackId 변화에 덱·VFD·선반이 따라감. 권한 `READ_MEDIA_AUDIO`(33+) / `READ_EXTERNAL_STORAGE`(≤32).
+- **메탈 테마**: 기본은 SILVER. 설정 → `재질`의 SILVER/METAL 세그먼트 스위치로 전환(별도 앱·화면 아님), `html[data-theme="metal"]` 오버라이드, `localStorage` `tapeDiary.theme.v1`. 같은 구도·5버튼·도트 VFD·선반 유지, 배경/패널/키캡/나사만 다크 건메탈·브러시드 스틸, 각인은 은회색.
+- **검증**: 헤드리스 크로미움 390×844·360×640·1024×1366(SILVER/METAL) 넘침 0·콘솔 에러 0, 스크린샷 `downloads/td5-*.png`. 안드로이드 실기기 미검증(APK 로컬 재빌드·Kotlin 컴파일 성공, JS 브리지는 모의 `NativePlayer`로 검증).

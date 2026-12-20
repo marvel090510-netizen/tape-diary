@@ -55,6 +55,15 @@ class PlaybackService : MediaSessionService() {
             sendState()
         }
 
+        override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+            // 대기열에서 다음 곡으로 넘어가면 그 곡 id를 JS에 알려 덱·VFD도 따라오게 한다
+            val id = mediaItem?.localConfiguration?.uri?.lastPathSegment
+            if (!id.isNullOrEmpty()) {
+                currentTrackId = id
+                sendState()
+            }
+        }
+
         override fun onIsPlayingChanged(isPlaying: Boolean) {
             if (isPlaying) {
                 startTicker()
@@ -157,8 +166,18 @@ class PlaybackService : MediaSessionService() {
     fun playTrack(id: Long) {
         val p = player ?: return
         currentTrackId = id.toString()
-        val uri = ContentUris.withAppendedId(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, id)
-        p.setMediaItem(MediaItem.fromUri(uri))
+        val ids = TrackRepository.trackIds(this)
+        val startIndex = ids.indexOf(id)
+        if (startIndex >= 0 && ids.size > 1) {
+            // 폰에 있는 음악 목록을 그대로 대기열로 쥼서 곡이 끝나면 다음 곡이 이어서 재생된다
+            val items = ids.map { tid ->
+                MediaItem.fromUri(ContentUris.withAppendedId(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, tid))
+            }
+            p.setMediaItems(items, startIndex, 0L)
+        } else {
+            val uri = ContentUris.withAppendedId(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, id)
+            p.setMediaItem(MediaItem.fromUri(uri))
+        }
         p.prepare()
         p.play()
         sendState()

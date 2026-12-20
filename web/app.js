@@ -11,7 +11,8 @@
 (function () {
   'use strict';
 
-  const FEATURES = { audio: false };
+  const FEATURES = { audio: true };
+  const THEME_KEY = 'tapeDiary.theme.v1';
 
   // ──────────────────────────── 작은 도우미 ────────────────────────────
   const $ = (sel, root) => (root || document).querySelector(sel);
@@ -90,16 +91,20 @@
   // ──────────────────────────── 상태 ────────────────────────────
   const state = {
     tracks: [],
+    userTracks: [],
+    demoTracks: [],
     phase: 'idle',            // idle | inserting | ejecting | switching
     power: true,
     settingsOpen: false,
     native: false,
     nativeLevel: null,
-    deck: { loaded: false, idx: 1, status: 'stopped', position: 0, duration: 0, angleL: 0, angleR: 0, seed: 1.7, els: null },
+    importing: false,
+    theme: 'silver',
+    deck: { loaded: false, idx: 1, status: 'stopped', position: 0, duration: 0, angleL: 0, angleR: 0, seed: 1.7, els: null, nativeStarted: null },
     modalId: null
   };
 
-  // ──────────────────────────── 네이티브 브리지 (계약 유지 · 이번 차에도 호출하지 않음) ────────────────────────────
+  // ──────────────────────────── 네이티브 브리지 (계약 유지) ────────────────────────────
   const nativePlayer = (typeof window.NativePlayer !== 'undefined' && window.NativePlayer) ? window.NativePlayer : null;
   state.native = !!nativePlayer;
 
@@ -335,6 +340,93 @@
     }
     return { unlock, click, clunk, eject, doorOpen, doorClose, paperSlide, setMotor, windStart, windStop, caseOpen, caseClose, get ctx() { return ensure(); } };
   })();
+
+  // ──────────────────────────── 실제 음원 재생 엔진 (Audio 1개 재사용 + AnalyserNode) ────────────────────────────
+  // 사파리·iOS는 사용자 제스처 안에서 play()가 불려야 하므로 재생 버튼 클릭 흐름에서 바로 호출한다.
+  const audioEngine = (function () {
+    let el = null, ctx = null, node = null, analyser = null, buf = null, connected = false, currentId = null;
+    function getEl() {
+      if (el) return el;
+      el = new Audio();
+      el.preload = 'auto';
+      try { el.setAttribute('playsinline', ''); } catch (e) {}
+      el.addEventListener('ended', () => { if (currentId) onAudioEnded(); });
+      el.addEventListener('error', () => { if (currentId) toast('이 음원은 재생할 수 없어요'); });
+      return el;
+    }
+    function connect() {
+      const c = sfx.ctx;
+      if (c && c.state === 'suspended') { try { c.resume().catch(() => {}); } catch (e) {} }
+      if (connected || !c) return connected;
+      try {
+        const a = getEl();
+        node = c.createMediaElementSource(a);
+        analyser = c.createAnalyser();
+        analyser.fftSize = 512;
+        analyser.smoothingTimeConstant = 0.72;
+        node.connect(analyser);
+        analyser.connect(c.destination);
+        buf = new Uint8Array(analyser.fftSize);
+        ctx = c; connected = true;
+      } catch (e) { connected = false; analyser = null; }
+      return connected;
+    }
+    function prepare(track) {
+      const a = getEl();
+      if (currentId !== track.id) {
+        currentId = track.id;
+        try { a.pause(); } catch (e) {}
+        a.src = track.url;
+        try { a.load(); } catch (e) {}
+      }
+      return a;
+    }
+    function playTrack(track, startSec) {
+      const fresh = currentId !== track.id;
+      const a = prepare(track);
+      const target = Math.max(0, Number(startSec) || 0);
+      try {
+        if (!a.src) a.src = track.url;
+        if (!fresh) {
+          if (target > 0.05) a.currentTime = target;
+          else if (a.ended || (a.currentTime || 0) > 0.05) a.currentTime = 0;
+        }
+      } catch (e) {}
+      try { a.playbackRate = 1; } catch (e) {}
+      return a.play();
+    }
+    function play() { const a = getEl(); if (!a.src) return null; return a.play(); }
+    function pause() { if (el) { try { el.pause(); } catch (e) {} } }
+    function stop() { if (!el) return; try { el.pause(); el.currentTime = 0; } catch (e) {} }
+    function clear() { currentId = null; if (el) { try { el.pause(); el.removeAttribute('src'); el.load(); } catch (e) {} } }
+    function seek(sec) { if (!el) return; try { el.currentTime = Math.max(0, sec); } catch (e) {} }
+    function setRate(r) { if (!el) return; try { el.playbackRate = r; } catch (e) {} }
+    function currentTime() { return el && isFinite(el.currentTime) ? el.currentTime : 0; }
+    function duration() { return el && isFinite(el.duration) && el.duration > 0 ? el.duration : 0; }
+    function ended() { return !!(el && el.ended); }
+    function level() {
+      if (!connected || !analyser || !buf) return null;
+      try {
+        analyser.getByteTimeDomainData(buf);
+        let sum = 0;
+        for (let i = 0; i < buf.length; i++) { const v = (buf[i] - 128) / 128; sum += v * v; }
+        return clamp(Math.sqrt(sum / buf.length) * 3.4, 0, 1);
+      } catch (e) { return null; }
+    }
+    return { getEl, connect, prepare, playTrack, play, pause, stop, clear, seek, setRate, currentTime, duration, ended, level, isConnected: () => connected, get currentId() { return currentId; } };
+  })();
+
+  // ──────────────────────────── 사용자 음원 커버 이미지 아트워크 ────────────────────────────
+  function imgArt(url, c) {
+    const { w, h, uid, mode } = c;
+    const safe = String(url).replace(/"/g, '%22');
+    let o = `<defs><linearGradient id="${uid}sc" x1="0" y1="0" x2="0" y2="1"><stop offset=".5" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".68"/></linearGradient></defs>`;
+    o += `<image href="${safe}" x="0" y="0" width="${w}" height="${h}" preserveAspectRatio="xMidYMid slice"/>`;
+    if (mode === 'tape') {
+      o += `<rect x="0" y="${Math.round(h * 0.56)}" width="${w}" height="${Math.round(h * 0.44)}" fill="url(#${uid}sc)"/>`;
+    }
+    return o;
+  }
 
   // ════════════════════════════════════════════════════════════════════
   //  SVG 아트워크 — 트랙별 고유 일러스트 (세로 케이스 표지 280×430 / 가로 테이프 1000×574)
@@ -768,7 +860,8 @@
     const rnd = makeRng((track.seed || 1) + 1.37);
     const p = clamp(opts.progress == null ? 0 : opts.progress, 0, 1);
     const artFn = ART[track.art] || ART.breathe;
-    const art = artFn({ title: lab.title, artist: track.artist, w: 1000, h: 574, rnd, uid, mode: 'tape' });
+    const art = track.coverUrl ? imgArt(track.coverUrl, { w: 1000, h: 574, uid, mode: 'tape' })
+      : artFn({ title: lab.title, artist: track.artist, w: 1000, h: 574, rnd, uid, mode: 'tape' });
     const RL = packR(p, true).toFixed(1), RR = packR(p, false).toFixed(1);
     const title = lab.title;
     const tFs = fitFs(title, 700, 58, 22);
@@ -828,7 +921,8 @@
     const uid = 'cv' + (++uidSeq);
     const rnd = makeRng((track.seed || 1) + 0.53);
     const artFn = ART[track.art] || ART.breathe;
-    const inner = artFn({ title: lab.title, artist: track.artist, w: 280, h: 430, rnd, uid, mode: 'cover' });
+    const inner = track.coverUrl ? imgArt(track.coverUrl, { w: 280, h: 430, uid, mode: 'cover' })
+      : artFn({ title: lab.title, artist: track.artist, w: 280, h: 430, rnd, uid, mode: 'cover' });
     return `<svg class="cover-svg" viewBox="0 0 280 430" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
       ${inner}
       <rect x="0" y="0" width="280" height="430" fill="url(#gGloss)" opacity=".45"/>
@@ -867,6 +961,9 @@
   const modalEl = $('#modal');
   const jewelEl = $('#jewel');
   const toastEl = $('#toast');
+  const timeEl = $('#vfd-time');
+  const fileInputEl = $('#file-input');
+  const addBtnEl = $('#btn-add');
 
   // ──────────────────────────── 스테이지 스케일 (모든 화면 크기에 맞춤) ────────────────────────────
   function fitStage() {
@@ -1002,6 +1099,7 @@
   }
   function showEmptyVfd(opts) {
     const n = state.tracks.length;
+    if (timeEl) { timeEl.textContent = ''; lastTimeTxt = ''; }
     vfdShow('NO TAPE', '응답하라 1972', '-- / ' + pad2(n), opts);
   }
   function refreshVfd(animate) {
@@ -1009,6 +1107,20 @@
     const dk = state.deck;
     if (dk.loaded) showTrackVfd(dk.idx, { animate: animate !== false, instantSwap: true });
     else showEmptyVfd({ animate: animate !== false, instantSwap: true });
+  }
+
+  // VFD 하단 오른쪽 재생 시간 (재생 중 흘러가는 경과 시간 m:ss)
+  let lastTimeTxt = null;
+  function fmtTime(ms) {
+    const total = Math.max(0, Math.floor((Number(ms) || 0) / 1000));
+    return Math.floor(total / 60) + ':' + pad2(total % 60);
+  }
+  function updateVfdTime() {
+    if (!timeEl) return;
+    const dk = state.deck;
+    let txt = '';
+    if (state.power && dk.loaded) txt = fmtTime(dk.status === 'stopped' ? 0 : dk.position);
+    if (txt !== lastTimeTxt) { lastTimeTxt = txt; timeEl.textContent = txt; }
   }
 
   function vfdStep(now, dt) {
@@ -1027,8 +1139,17 @@
     const dk = state.deck;
     let target = 0.16;
     if (state.power) {
-      if (dk.loaded && dk.status === 'playing') target = 1;
-      else if (dk.loaded && (dk.status === 'ff' || dk.status === 'rw')) target = 0.5;
+      if (dk.loaded && dk.status === 'playing') {
+        const cur = state.tracks[dk.idx];
+        let lvl = null;
+        if (cur && cur.native) {
+          const nl = state.nativeLevel;
+          if (nl && (performance.now() - nl.t) < 420) lvl = Math.max(nl.l, nl.r);
+        } else if (cur && cur.url) {
+          lvl = audioEngine.level();
+        }
+        target = lvl == null ? 1 : clamp(0.14 + lvl * 1.45, 0.08, 1);
+      } else if (dk.loaded && (dk.status === 'ff' || dk.status === 'rw')) target = 0.5;
     } else target = 0.05;
     if (target > VFD.eqAmp) VFD.eqAmp += (target - VFD.eqAmp) * (1 - Math.exp(-dt * 15));
     else VFD.eqAmp += (target - VFD.eqAmp) * (1 - Math.exp(-dt * 2.4));
@@ -1086,14 +1207,21 @@
     slot.spineTxt.style.fontSize = spineStr.length > 34 ? '5px' : spineStr.length > 28 ? '5.6px' : spineStr.length > 23 ? '6.1px' : '6.6px';
     slot.el.style.setProperty('--dim', '0');
     slot.dim = 0;
+    slot.spineTxt.style.textShadow = '';
     if (sp.custom) {
       slot.spine.style.background = `linear-gradient(90deg, #ffffff 0%, ${sp.bg} 18%, ${sp.bg} 58%, #ffffff 88%, #cfd1d3 100%)`;
       slot.spine.style.color = sp.ink;
+    } else if (t.coverUrl) {
+      // 사용자 음원: 스파인에도 곡 표지를 깔고 흰 글씨를 얹는다
+      const safe = String(t.coverUrl).replace(/"/g, '%22');
+      slot.spine.style.background = `linear-gradient(90deg, rgba(255,255,255,.35) 0%, rgba(255,255,255,0) 42%, rgba(0,0,0,.38) 100%), url("${safe}") center / cover no-repeat`;
+      slot.spine.style.color = '#ffffff';
+      slot.spineTxt.style.textShadow = '0 0 2px rgba(0,0,0,.9), 0 1px 1px rgba(0,0,0,.75)';
     } else {
       slot.spine.style.background = '';
       slot.spine.style.color = '';
     }
-    slot.spineTxt.style.color = sp.ink;
+    slot.spineTxt.style.color = t.coverUrl && !sp.custom ? '#ffffff' : sp.ink;
     slot.el.dataset.idx = String(idx);
   }
 
@@ -1350,9 +1478,41 @@
     btnRew.classList.toggle('is-on', dk.loaded && dk.status === 'rw');
     btnFf.classList.toggle('is-on', dk.loaded && dk.status === 'ff');
   }
+  function currentTrack() { return state.tracks[state.deck.idx] || null; }
+  function isRealTrack(t) { return !!(t && (t.url || t.native)); }
+
+  function stopDeckSource() {
+    const dk = state.deck;
+    audioEngine.stop();
+    if (state.native && nativePlayer) {
+      try { if (dk.nativeStarted) nativePlayer.stop(); } catch (e) {}
+    }
+    dk.nativeStarted = null;
+  }
+
   function beginPlay(reset) {
     const dk = state.deck; if (!dk.loaded || !state.power) return;
+    const cur = currentTrack();
     if (reset) { dk.position = 0; dk.angleL = 0; dk.angleR = 0; }
+    if (cur && cur.url) {
+      audioEngine.connect();
+      const p = audioEngine.playTrack(cur, reset ? 0 : dk.position / 1000);
+      if (p && p.catch) p.catch(() => { dk.status = 'paused'; sfx.setMotor(false); updateButtons(); });
+      dk.status = 'playing';
+      sfx.setMotor(true);
+      updateButtons();
+      return;
+    }
+    if (cur && cur.native && nativePlayer) {
+      try {
+        if (reset || dk.nativeStarted !== cur.id) { nativePlayer.playTrack(cur.id); dk.nativeStarted = cur.id; }
+        else nativePlayer.resume();
+      } catch (e) {}
+      dk.status = 'playing';
+      sfx.setMotor(true);
+      updateButtons();
+      return;
+    }
     dk.status = 'playing';
     sfx.setMotor(true);
     updateButtons();
@@ -1360,6 +1520,9 @@
   function pausePlayback() {
     const dk = state.deck;
     if (dk.status !== 'playing') return;
+    const cur = currentTrack();
+    if (cur && cur.url) audioEngine.pause();
+    else if (cur && cur.native && nativePlayer) { try { nativePlayer.pause(); } catch (e) {} }
     dk.status = 'paused';
     sfx.setMotor(false);
     updateButtons();
@@ -1368,6 +1531,9 @@
     const dk = state.deck;
     if (!dk.loaded) return;
     if (windCtx) { windCtx = null; sfx.windStop(true); }
+    const cur = currentTrack();
+    if (cur && cur.url) { audioEngine.setRate(1); audioEngine.stop(); }
+    if (cur && cur.native && nativePlayer && dk.nativeStarted) { try { nativePlayer.stop(); } catch (e) {} dk.nativeStarted = null; }
     dk.status = 'stopped'; dk.position = 0; dk.angleL = 0; dk.angleR = 0;
     sfx.setMotor(false);
     if (dk.els) {
@@ -1378,10 +1544,21 @@
   }
   function onEnded() {
     const dk = state.deck;
+    if (dk.status === 'ended') return;
     dk.status = 'ended';
     sfx.setMotor(false);
     sfx.click(0.9);
     updateButtons();
+  }
+  function onAudioEnded() {
+    const dk = state.deck;
+    if (!dk.loaded || !state.tracks[dk.idx]) return;
+    const cur = state.tracks[dk.idx];
+    if (!cur || !cur.url || audioEngine.currentId !== cur.id) return;
+    const dur = audioEngine.duration();
+    if (dur > 0) dk.duration = dur * 1000;
+    dk.position = dk.duration || dk.position;
+    if (dk.status === 'playing' || dk.status === 'ff') onEnded();
   }
   function togglePlay() {
     if (state.phase !== 'idle' || !state.power) return;
@@ -1399,8 +1576,21 @@
     if (state.phase !== 'idle' || !state.deck.loaded || !state.power) return;
     if (windCtx) endWindToPause();
     const dk = state.deck;
+    const cur = currentTrack();
     const prev = (dk.status === 'playing') ? 'playing' : 'paused';
-    windCtx = { dir, p0: dk.position, t0: performance.now(), prev };
+    windCtx = { dir, p0: dk.position, t0: performance.now(), prev, rate: WIND_RATE, lastSeek: 0, pausedForWind: false };
+    if (cur && cur.url) {
+      if (dir === 'ff' && prev === 'playing') {
+        windCtx.rate = 2;            // 홀드 빨리감기 = 2배속 재생
+        audioEngine.setRate(2);
+      } else {
+        windCtx.pausedForWind = true; // 홀드 되감기·정지 중 빨리감기 = 탐색(18배속)
+        audioEngine.pause();
+      }
+    } else if (cur && cur.native) {
+      windCtx.pausedForWind = true;
+      if (nativePlayer) { try { nativePlayer.pause(); } catch (e) {} }
+    }
     dk.status = dir;
     sfx.setMotor(false);
     sfx.windStart(dir);
@@ -1408,17 +1598,31 @@
   }
   function endWindEdge() {
     if (!windCtx) return;
+    const cur = currentTrack();
+    if (cur && cur.url) {
+      audioEngine.setRate(1);
+      if (windCtx.pausedForWind) audioEngine.pause();
+    }
+    if (cur && cur.native && nativePlayer) { try { nativePlayer.seekTo(Math.round(state.deck.position)); } catch (e) {} }
     windCtx = null; sfx.windStop(); sfx.click(0.9);
     state.deck.status = 'paused'; sfx.setMotor(false); updateButtons();
   }
   function endWindToPause() {
     if (!windCtx) return;
+    const cur = currentTrack();
+    if (cur && cur.url) {
+      audioEngine.setRate(1);
+      audioEngine.seek(state.deck.position / 1000);
+      audioEngine.pause();
+    }
+    if (cur && cur.native && nativePlayer) { try { nativePlayer.seekTo(Math.round(state.deck.position)); } catch (e) {} }
     windCtx = null; sfx.windStop();
     state.deck.status = 'paused'; sfx.setMotor(false); updateButtons();
   }
   function endWind() {
     if (!windCtx) return;
     const w = windCtx, dk = state.deck;
+    const cur = currentTrack();
     const elapsed = performance.now() - w.t0;
     const dur = dk.duration || 0;
     const quick = elapsed < 190;
@@ -1427,6 +1631,24 @@
     sfx.windStop();
     if (quick) sfx.click(0.6);
     const canResume = (w.prev === 'playing') && (dur === 0 || dk.position < dur - 6) && state.power;
+    if (cur && cur.url) {
+      audioEngine.setRate(1);
+      audioEngine.seek(dk.position / 1000);
+      if (canResume) {
+        const p = audioEngine.play();
+        if (p && p.catch) p.catch(() => {});
+      } else audioEngine.pause();
+    } else if (cur && cur.native && nativePlayer) {
+      const ms = Math.round(dk.position);
+      try {
+        if (canResume) {
+          if (dk.nativeStarted === cur.id) { nativePlayer.seekTo(ms); nativePlayer.resume(); }
+          else { nativePlayer.playTrack(cur.id); dk.nativeStarted = cur.id; }
+        } else {
+          nativePlayer.seekTo(ms);
+        }
+      } catch (e) {}
+    }
     dk.status = canResume ? 'playing' : 'paused';
     sfx.setMotor(canResume);
     updateButtons();
@@ -1434,12 +1656,30 @@
   function tickDeck(now, dt) {
     const dk = state.deck;
     if (!dk.loaded) return;
+    const cur = currentTrack();
+    const real = isRealTrack(cur);
     if (windCtx) {
       const dir = windCtx.dir === 'ff' ? 1 : -1;
       const dur = dk.duration || 0;
-      const np = clamp(windCtx.p0 + dir * (now - windCtx.t0) * WIND_RATE, 0, dur);
+      const np = clamp(windCtx.p0 + dir * (now - windCtx.t0) * windCtx.rate, 0, dur);
       dk.position = np;
+      if (real && now - (windCtx.lastSeek || 0) > 120) {
+        windCtx.lastSeek = now;
+        if (cur.url && windCtx.pausedForWind) { try { audioEngine.seek(np / 1000); } catch (e) {} }
+        if (cur.native && nativePlayer) { try { nativePlayer.seekTo(Math.round(np)); } catch (e) {} }
+      }
       if ((dir > 0 && np >= dur) || (dir < 0 && np <= 0)) { endWindEdge(); return; }
+      return;
+    }
+    if (real) {
+      // 실제 음원(Audio) 또는 안드로이드 네이티브 재생: 위치는 엔진/브리지가 알려준다
+      if (cur.url && dk.status === 'playing') {
+        const ct = audioEngine.currentTime() * 1000;
+        if (isFinite(ct)) dk.position = ct;
+        const durS = audioEngine.duration();
+        if (durS > 0 && (!dk.duration || Math.abs(dk.duration - durS * 1000) > 400)) dk.duration = durS * 1000;
+        if (dk.duration > 0 && dk.position >= dk.duration - 15 && audioEngine.ended()) { dk.position = dk.duration; onEnded(); }
+      }
       return;
     }
     if (dk.status === 'playing') {
@@ -1466,8 +1706,9 @@
     state.phase = 'inserting';
     const dk = state.deck;
     dk.loaded = true; dk.idx = idx; dk.status = 'stopped';
-    dk.position = 0; dk.angleL = 0; dk.angleR = 0;
+    dk.position = 0; dk.angleL = 0; dk.angleR = 0; dk.nativeStarted = null;
     dk.duration = track.durationMs || 0; dk.seed = track.seed || 2;
+    if (track.url) audioEngine.prepare(track);
     setDeckContent(idx, 0);
     bayTape.classList.remove('is-in');
     SHELF.lift = 0; SHELF.liftActive = false; SHELF.lastPos = -999;
@@ -1511,6 +1752,10 @@
     state.phase = 'ejecting';
     const dk = state.deck;
     if (windCtx) { windCtx = null; sfx.windStop(true); }
+    const ejectingTrack = state.tracks[dk.idx];
+    if (ejectingTrack && ejectingTrack.url) { audioEngine.setRate(1); audioEngine.stop(); }
+    if (ejectingTrack && ejectingTrack.native && nativePlayer && dk.nativeStarted) { try { nativePlayer.stop(); } catch (e) {} }
+    dk.nativeStarted = null;
     dk.status = 'stopped'; dk.position = 0; dk.angleL = 0; dk.angleR = 0;
     sfx.setMotor(false); updateButtons();
     sfx.unlock(); sfx.eject(); vib(10);
@@ -1543,6 +1788,7 @@
     await wait(150);
 
     bayTape.innerHTML = ''; bayTape.classList.remove('is-in');
+    audioEngine.clear();
     dk.els = null; dk.loaded = false; dk.status = 'stopped'; dk.position = 0;
     state.phase = 'idle';
     updateButtons();
@@ -1557,15 +1803,20 @@
     if (state.deck.idx === ci) return;
     switchDeckTrack(ci);
   }
-  function switchDeckTrack(idx) {
+  function switchDeckTrack(idx, opts) {
+    opts = opts || {};
     if (!state.deck.loaded || state.phase !== 'idle' || idx === state.deck.idx) return;
     const t = state.tracks[idx]; if (!t) return;
     state.phase = 'switching';
     if (windCtx) { windCtx = null; sfx.windStop(true); }
     const dk = state.deck;
+    const wasPlaying = dk.status === 'playing';
+    if (!opts.fromNative) stopDeckSource();
     dk.idx = idx;
     dk.position = 0; dk.angleL = 0; dk.angleR = 0;
     dk.duration = t.durationMs || 0; dk.seed = t.seed || 2;
+    dk.nativeStarted = null;
+    if (t.url) audioEngine.prepare(t);
     setDeckContent(idx, 0);
     bayTape.classList.add('is-in');
     try {
@@ -1574,6 +1825,25 @@
         { opacity: 1, transform: 'translateY(0) scale(1)' }
       ], { duration: 240, easing: 'cubic-bezier(.22,.61,.36,1)' });
     } catch (e) {}
+    if (!opts.fromNative) {
+      if (wasPlaying) {
+        if (t.url) {
+          audioEngine.connect();
+          const p = audioEngine.playTrack(t, 0);
+          if (p && p.catch) p.catch(() => {});
+          dk.status = 'playing'; sfx.setMotor(true);
+        } else if (t.native && nativePlayer) {
+          try { nativePlayer.playTrack(t.id); dk.nativeStarted = t.id; } catch (e) {}
+          dk.status = 'playing'; sfx.setMotor(true);
+        } else {
+          dk.status = 'playing'; sfx.setMotor(true);
+        }
+      } else if (dk.status === 'ended' || dk.status === 'stopped') {
+        dk.status = 'stopped'; sfx.setMotor(false);
+      } else {
+        dk.status = 'paused'; sfx.setMotor(false);
+      }
+    }
     sfx.unlock(); sfx.click(0.26);
     showTrackVfd(idx, { animate: true });
     setTimeout(() => { if (state.phase === 'switching') { state.phase = 'idle'; maybeSyncDeck(); } updateButtons(); }, 260);
@@ -1717,7 +1987,13 @@
     sfx.click(on ? 1.15 : 0.65);
     vib(8);
     if (!on) {
-      if (windCtx) { windCtx = null; sfx.windStop(true); }
+      if (windCtx) {
+        windCtx = null; sfx.windStop(true);
+        const wcur = state.tracks[state.deck.idx];
+        if (wcur && wcur.url) { audioEngine.setRate(1); audioEngine.seek(state.deck.position / 1000); audioEngine.pause(); }
+        if (wcur && wcur.native && nativePlayer) { try { nativePlayer.seekTo(Math.round(state.deck.position)); nativePlayer.pause(); } catch (e) {} }
+        state.deck.status = 'paused'; sfx.setMotor(false); updateButtons();
+      }
       if (state.deck.status === 'playing') pausePlayback();
       if (state.deck.status === 'ff' || state.deck.status === 'rw') { state.deck.status = 'paused'; updateButtons(); }
       // VFD · LED는 CSS(.power-off)로 0.2초 잔상 후 꺼짐
@@ -1907,47 +2183,286 @@
       if ((e.key === 'p' || e.key === 'P') && !e.repeat) setPower(!state.power);
     });
 
+    // 재질 테마 (SILVER ↔ METAL)
+    $$('.theme-opt').forEach(b => b.addEventListener('click', () => toggleTheme(b.dataset.theme)));
+
+    // 기기 파일로 음악 추가
+    const openPicker = () => {
+      if (!fileInputEl) return;
+      sfx.unlock(); sfx.click(0.45);
+      try { fileInputEl.value = ''; fileInputEl.click(); } catch (e) {}
+    };
+    if (addBtnEl) addBtnEl.addEventListener('click', openPicker);
+    const setAdd = $('#set-add');
+    if (setAdd) setAdd.addEventListener('click', () => { closeSettings(); setTimeout(openPicker, 60); });
+    const setPerm = $('#set-perm');
+    if (setPerm) setPerm.addEventListener('click', () => {
+      try { if (nativePlayer) nativePlayer.requestPermission(); } catch (e) {}
+      toast('음악 접근 권한을 확인해요');
+    });
+    if (fileInputEl) fileInputEl.addEventListener('change', e => {
+      const fs = e.target.files;
+      if (fs && fs.length) importAudioFiles(fs);
+    });
+
+    window.addEventListener('pagehide', () => {
+      state.tracks.forEach(t => {
+        if (t.url) { try { URL.revokeObjectURL(t.url); } catch (e) {} }
+        if (t.coverUrl && String(t.coverUrl).indexOf('blob:') === 0) { try { URL.revokeObjectURL(t.coverUrl); } catch (e) {} }
+      });
+    });
+
     window.addEventListener('resize', () => { fitStage(); SHELF.lastPos = -999; updateShelf(true); });
   }
 
-  // ──────────────────────────── 네이티브 모드 (다음 차 재개용 · 계약 유지) ────────────────────────────
+  // ──────────────────────────── 재질 테마 (SILVER 기본 · METAL 다크 건메탈) ────────────────────────────
+  function getStoredTheme() {
+    try { return localStorage.getItem(THEME_KEY) === 'metal' ? 'metal' : 'silver'; } catch (e) { return 'silver'; }
+  }
+  function applyTheme(theme, opts) {
+    const t = theme === 'metal' ? 'metal' : 'silver';
+    state.theme = t;
+    try {
+      if (t === 'metal') document.documentElement.setAttribute('data-theme', 'metal');
+      else document.documentElement.removeAttribute('data-theme');
+    } catch (e) {}
+    $$('.theme-opt').forEach(b => {
+      const sel = b.dataset.theme === t;
+      b.classList.toggle('is-sel', sel);
+      b.setAttribute('aria-pressed', String(sel));
+    });
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) meta.setAttribute('content', t === 'metal' ? '#25282d' : '#eceef1');
+    try { localStorage.setItem(THEME_KEY, t); } catch (e) {}
+    if (opts && opts.silent) return;
+  }
+  function toggleTheme(theme) {
+    const t = theme === 'metal' ? 'metal' : 'silver';
+    if (state.theme === t) return;
+    applyTheme(t);
+    sfx.unlock(); sfx.click(0.5); vib(6);
+  }
+
+  // ──────────────────────────── 기기 파일 음악 넣기 (메타데이터 · 커버 추출) ────────────────────────────
+  let fileSeq = 0;
+  function cleanTag(v) {
+    if (v == null) return '';
+    const s = String(v).replace(/\u0000/g, '').trim();
+    return s;
+  }
+  function hashStr(s) {
+    let h = 2166136261;
+    for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); }
+    return Math.abs(h);
+  }
+  function readAudioTags(file) {
+    return new Promise(resolve => {
+      const out = { title: '', artist: '', album: '', pictureUrl: null };
+      let settled = false;
+      const finish = () => { if (!settled) { settled = true; resolve(out); } };
+      const jmt = window.jsmediatags;
+      if (!jmt || typeof jmt.read !== 'function') { finish(); return; }
+      try {
+        jmt.read(file, {
+          onSuccess(tag) {
+            try {
+              const t = (tag && tag.tags) || {};
+              out.title = cleanTag(t.title);
+              out.artist = cleanTag(t.artist || t.TPE1 || t.aART);
+              out.album = cleanTag(t.album);
+              const pic = t.picture;
+              if (pic && pic.data && pic.data.length) {
+                const bytes = pic.data instanceof Uint8Array ? pic.data : Uint8Array.from(pic.data, b => Number(b) & 255);
+                let fmt = String(pic.format || 'image/jpeg').toLowerCase();
+                if (fmt === 'jpg') fmt = 'jpeg';
+                if (fmt.indexOf('image/') !== 0) fmt = 'image/' + fmt;
+                const blob = new Blob([bytes], { type: fmt });
+                if (blob.size > 0) out.pictureUrl = URL.createObjectURL(blob);
+              }
+            } catch (e) {}
+            finish();
+          },
+          onError() { finish(); }
+        });
+      } catch (e) { finish(); }
+      setTimeout(finish, 4000);
+    });
+  }
+  function probeDurationMs(url) {
+    return new Promise(resolve => {
+      let done = false;
+      const a = new Audio();
+      const finish = d => {
+        if (done) return; done = true;
+        try { a.removeAttribute('src'); a.load(); } catch (e) {}
+        resolve(d > 0 && isFinite(d) ? d : 0);
+      };
+      try { a.preload = 'metadata'; } catch (e) {}
+      a.addEventListener('loadedmetadata', () => finish(a.duration * 1000));
+      a.addEventListener('error', () => finish(0));
+      setTimeout(() => finish(a.duration * 1000), 3500);
+      try { a.src = url; } catch (e) { finish(0); }
+    });
+  }
+  async function buildUserTrack(file) {
+    const url = URL.createObjectURL(file);
+    const tags = await readAudioTags(file);
+    const durationMs = Math.round(await probeDurationMs(url));
+    const baseName = file.name.replace(/\.[^.]+$/, '').trim();
+    const title = tags.title || baseName || '제목 없음';
+    const artist = tags.artist || '알 수 없는 아티스트';
+    const hash = hashStr(title + '|' + artist);
+    const pal = PALETTE[PALETTE_KEYS[hash % PALETTE_KEYS.length]];
+    const artKeys = ['endworld', 'breathe', 'wink', 'summer', 'alley', 'drive', 'snow'];
+    return {
+      id: 'file-' + (++fileSeq) + '-' + hash.toString(36),
+      title, artist, album: tags.album || '',
+      durationMs,
+      coverUrl: tags.pictureUrl || null,
+      url, fileName: file.name, fileSize: file.size,
+      art: artKeys[hash % artKeys.length],
+      spine: pal.spine, spineInk: pal.spineInk,
+      shelfProgress: 0.16 + ((hash % 60) / 100),
+      seed: 1 + ((hash % 97) / 10) * 1.7,
+      user: true
+    };
+  }
+  async function importAudioFiles(fileList) {
+    const files = Array.from(fileList || []);
+    if (!files.length || state.importing) return;
+    state.importing = true;
+    const stage = $('#stage');
+    if (stage) stage.classList.add('is-importing');
+    try {
+      const added = [];
+      for (const file of files) {
+        try {
+          const tr = await buildUserTrack(file);
+          if (tr) added.push(tr);
+        } catch (e) {}
+      }
+      if (!added.length) { toast('읽을 수 있는 음악 파일이 없었어요'); return; }
+      const dk = state.deck;
+      const oldLoaded = dk.loaded && state.tracks[dk.idx] ? state.tracks[dk.idx] : null;
+      if (oldLoaded && oldLoaded.demo) stopPlayback();
+      if (oldLoaded) audioEngine.clear();
+      if (state.native) {
+        state.tracks = added.concat(state.tracks);
+      } else {
+        state.userTracks = added.concat(state.userTracks);
+        state.tracks = state.userTracks.concat(state.demoTracks);
+      }
+      if (dk.loaded && oldLoaded) {
+        const ni = state.tracks.findIndex(t => t.id === oldLoaded.id);
+        if (ni >= 0) { dk.idx = ni; dk.duration = state.tracks[ni].durationMs || dk.duration; }
+      }
+      SHELF.pool.forEach(s => { s.idx = null; });
+      SHELF.base = -1; SHELF.reflIdx = -1; SHELF.lastPos = -999;
+      SHELF.pos = 0; SHELF.target = 0; SHELF.vel = 0; SHELF.dragging = false;
+      updateShelf(true);
+      refreshVfd(true);
+      toast(added.length + '곡을 선반에 추가했어요 · 새로고침하면 사라져요');
+    } finally {
+      state.importing = false;
+      if (stage) stage.classList.remove('is-importing');
+    }
+  }
+
+  // ──────────────────────────── 네이티브 모드 (안드로이드 MediaStore + ExoPlayer · 계약 유지) ────────────────────────────
   function applyNativeTracks(arr) {
-    if (!Array.isArray(arr) || !arr.length) return;
+    if (!Array.isArray(arr)) return;
+    const banner = $('#native-banner');
+    const showBanner = msg => { if (banner) { banner.hidden = false; banner.textContent = msg; } };
+    if (!arr.length) {
+      showBanner('폰에 저장된 음악을 찾는 중이에요 · 접근 권한을 허용하면 폰의 음악이 여기에 나타나요');
+      return;
+    }
+    const artMap = {};
+    arr.forEach(x => { if (x && x.albumId && x.art) artMap[String(x.albumId)] = String(x.art); });
+    const artKeys = ['endworld', 'breathe', 'wink', 'summer', 'alley', 'drive', 'snow'];
     const tracks = arr.slice(0, 300).map((x, i) => ({
       id: String(x.id),
       title: String(x.title || '제목 없음'),
       artist: (x.artist && x.artist !== '<unknown>') ? String(x.artist) : '알 수 없는 아티스트',
       album: x.album ? String(x.album) : '',
+      albumId: x.albumId ? String(x.albumId) : '',
       durationMs: Number(x.duration) || 0,
-      art: ['endworld', 'breathe', 'wink', 'summer', 'alley', 'drive', 'snow'][i % 7],
+      coverUrl: x.art ? String(x.art) : (x.albumId && artMap[String(x.albumId)] ? artMap[String(x.albumId)] : null),
+      art: artKeys[i % 7],
       spine: '#f0f1f1', spineInk: '#45474b',
       native: true,
       seed: 1 + i * 1.7,
       shelfProgress: 0.16 + ((i * 37) % 60) / 100
     }));
-    state.tracks = tracks;
-    SHELF.pos = 0; SHELF.target = 0; SHELF.vel = 0; SHELF.base = -1; SHELF.reflIdx = -1; SHELF.lastPos = -999;
-    SHELF.pool.forEach(s => { s.idx = null; });
     const dk = state.deck;
-    if (dk.loaded) { dk.idx = clamp(dk.idx, 0, tracks.length - 1); dk.duration = tracks[dk.idx].durationMs || 0; setDeckContent(dk.idx, 0); bayTape.classList.add('is-in'); }
-    const banner = $('#native-banner'); if (banner) banner.hidden = true;
+    const loaded = dk.loaded && state.tracks[dk.idx] ? state.tracks[dk.idx] : null;
+    const loadedId = loaded ? loaded.id : null;
+    const wasDemo = !!(loaded && loaded.demo);
+    state.userTracks = [];
+    state.demoTracks = [];
+    state.tracks = tracks;
+    if (dk.loaded && wasDemo) {
+      audioEngine.stop(); audioEngine.clear();
+      dk.loaded = false; dk.status = 'stopped'; dk.position = 0; dk.els = null; dk.nativeStarted = null;
+      bayTape.innerHTML = ''; bayTape.classList.remove('is-in');
+      updateButtons();
+    } else if (dk.loaded && loadedId) {
+      const ni = tracks.findIndex(t => t.id === loadedId);
+      if (ni >= 0) {
+        dk.idx = ni; dk.duration = tracks[ni].durationMs || dk.duration;
+        setDeckContent(ni, dk.duration ? clamp(dk.position / dk.duration, 0, 1) : 0);
+        bayTape.classList.add('is-in');
+      } else {
+        dk.loaded = false; dk.els = null; dk.nativeStarted = null;
+        bayTape.innerHTML = ''; bayTape.classList.remove('is-in');
+        updateButtons();
+      }
+    }
+    const sel = dk.loaded ? dk.idx : 0;
+    SHELF.pos = sel; SHELF.target = sel; SHELF.vel = 0; SHELF.dragging = false;
+    SHELF.base = -1; SHELF.reflIdx = -1; SHELF.lastPos = -999;
+    SHELF.pool.forEach(s => { s.idx = null; });
+    if (banner) banner.hidden = true;
     updateShelf(true);
-    refreshVfd(true);
+    if (dk.loaded) refreshVfd(true);
+    else showEmptyVfd({ animate: false });
   }
   function onNativeState(o) {
     if (!o || !state.native) return;
     const dk = state.deck;
-    if (!dk.loaded) return;
-    const cur = state.tracks[dk.idx]; if (!cur) return;
-    if (o.trackId && String(o.trackId) !== cur.id) return;
+    // 되감기/빨리감기(탐색) 중에는 브리지의 중간 상태 이벤트를 무시한다
     if (windCtx) return;
     const s = String(o.status || '');
+    const tid = o.trackId ? String(o.trackId) : '';
+    if (tid && dk.loaded && state.phase === 'idle') {
+      const cur0 = state.tracks[dk.idx];
+      if (!cur0 || cur0.id !== tid) {
+        const idx = state.tracks.findIndex(t => t.id === tid);
+        if (idx >= 0) {
+          SHELF.target = idx;
+          switchDeckTrack(idx, { fromNative: true });
+          if (state.deck.idx === idx) dk.nativeStarted = tid;
+        }
+      }
+    }
+    if (!dk.loaded) return;
+    const cur = state.tracks[dk.idx]; if (!cur) return;
+    if (tid && cur.id !== tid) return;
     if (typeof o.duration === 'number' && o.duration > 0) dk.duration = o.duration;
     if (typeof o.position === 'number' && s !== 'stopped') dk.position = clamp(o.position, 0, dk.duration || o.position);
-    if (s === 'playing' || s === 'buffering') dk.status = 'playing';
-    else if (s === 'paused') { if (dk.status !== 'paused') dk.status = 'paused'; }
-    else if (s === 'ended') { dk.status = 'ended'; dk.position = dk.duration; }
-    else if (s === 'stopped') { dk.status = 'stopped'; dk.position = 0; }
+    if (s === 'playing' || s === 'buffering') {
+      if (dk.status !== 'playing') { dk.status = 'playing'; sfx.setMotor(true); }
+    } else if (s === 'paused') {
+      if (dk.status !== 'paused') { dk.status = 'paused'; sfx.setMotor(false); }
+    } else if (s === 'ended') {
+      if (dk.status !== 'ended') {
+        dk.status = 'ended';
+        if (dk.duration > 0) dk.position = dk.duration;
+        sfx.setMotor(false); sfx.click(0.9);
+      }
+    } else if (s === 'stopped') {
+      dk.status = 'stopped'; dk.position = 0; sfx.setMotor(false);
+    }
     updateButtons();
   }
   let nativeTimer = null;
@@ -1965,7 +2480,7 @@
         if (dur > 0) dk.duration = dur;
         dk.position = clamp(pos, 0, dk.duration || pos);
       } catch (e) {}
-    }, 220);
+    }, 140);
   }
 
   // ──────────────────────────── 프레임 루프 ────────────────────────────
@@ -1977,12 +2492,17 @@
     tickDeck(now, dt);
     updateReels(dt);
     vfdStep(now, dt);
+    updateVfdTime();
     requestAnimationFrame(frame);
   }
 
   function loadDemoTracks() {
-    state.tracks = DEMO_TRACKS.map(t => Object.assign({ demo: true }, t));
-    SHELF.pos = 1; SHELF.target = 1; SHELF.vel = 0; SHELF.base = -1; SHELF.reflIdx = -1; SHELF.lastPos = -999;
+    state.userTracks = state.userTracks || [];
+    state.demoTracks = DEMO_TRACKS.map(t => Object.assign({ demo: true }, t));
+    state.tracks = state.userTracks.concat(state.demoTracks);
+    const di = state.tracks.findIndex(t => t.id === 'demo-2');
+    const sel = di >= 0 ? di : 0;
+    SHELF.pos = sel; SHELF.target = sel; SHELF.vel = 0; SHELF.base = -1; SHELF.reflIdx = -1; SHELF.lastPos = -999;
   }
 
   // 검증용 (테스트 스크립트 전용)
@@ -1998,6 +2518,7 @@
 
   // ──────────────────────────── 시작 ────────────────────────────
   function init() {
+    applyTheme(getStoredTheme());
     fitStage();
     renderSwatches();
     buildPool();
@@ -2008,30 +2529,40 @@
 
     // 시안과 같은 첫 화면: 02 · 한숨 (Breathe) 테이프가 덱에 꽂혀 있고 선반 가운데에 케이스
     const dk = state.deck;
-    dk.loaded = true; dk.idx = 1; dk.status = 'stopped'; dk.position = 0;
-    dk.duration = state.tracks[1].durationMs; dk.seed = state.tracks[1].seed;
-    setDeckContent(1, 0);
+    const di = state.tracks.findIndex(t => t.id === 'demo-2');
+    const idx0 = di >= 0 ? di : 0;
+    dk.loaded = true; dk.idx = idx0; dk.status = 'stopped'; dk.position = 0; dk.nativeStarted = null;
+    dk.duration = state.tracks[idx0].durationMs; dk.seed = state.tracks[idx0].seed;
+    setDeckContent(idx0, 0);
     bayTape.classList.add('is-in');
     updateButtons();
     requestAnimationFrame(frame);
-    setTimeout(() => { if (state.power) showTrackVfd(1, { animate: true }); }, 240);
+    setTimeout(() => {
+      // 240ms 사이에 안드로이드 음원 목록이 먼저 도착해 덱이 비워졌으면 덮어쓰지 않는다
+      if (state.power && state.deck.loaded && state.deck.idx === idx0) showTrackVfd(idx0, { animate: true });
+    }, 240);
 
+    if (state.native) {
+      if (addBtnEl) addBtnEl.hidden = true;
+      const sa = $('#set-add'); if (sa) sa.hidden = true;
+      const sp = $('#set-perm'); if (sp) sp.hidden = false;
+    }
     if (state.native && FEATURES.audio) {
-      let list = [];
-      try { list = JSON.parse(nativePlayer.listTracks() || '[]'); } catch (e) { list = []; }
-      if (Array.isArray(list) && list.length) applyNativeTracks(list);
-      else { const banner = $('#native-banner'); if (banner) { banner.hidden = false; banner.textContent = '폰에 저장된 음원을 찾는 중이에요 · 권한을 허용하면 음원이 여기에 나타나요'; } }
+      const banner = $('#native-banner');
+      if (banner) { banner.hidden = false; banner.textContent = '폰에 있는 음악을 불러오는 중이에요…'; }
       try { nativePlayer.requestPermission(); } catch (e) {}
       startNativePolling();
     }
   }
 
   window.__TD__ = {
-    state, SHELF, FEATURES, PALETTE, DEMO_TRACKS, VFD,
+    state, SHELF, FEATURES, PALETTE, DEMO_TRACKS, VFD, audioEngine,
     insertSequence, ejectSequence, switchDeckTrack, selectShelf, onCenterTap,
     togglePlay, beginPlay, pausePlayback, stopPlayback, startWind, endWind,
     setDeckContent, openSettings, closeSettings, openCase, closeCase, updateShelf, renderEditor,
-    setPower, showTrackVfd, showEmptyVfd, fitStage
+    setPower, showTrackVfd, showEmptyVfd, fitStage,
+    applyNativeTracks, importAudioFiles, buildUserTrack, readAudioTags,
+    applyTheme, toggleTheme, getStoredTheme
   };
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
