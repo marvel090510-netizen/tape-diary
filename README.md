@@ -3,7 +3,7 @@
 폰에 저장된 음원을, 카세트테이프를 덱에 꽂아 듣는 것처럼 재생하는 안드로이드 음악 앱입니다.
 
 - **웹 미리보기**: https://marvel090510-netizen.github.io/tape-diary/
-- **APK**: GitHub Actions에서 자동 빌드 → [Releases](../../releases) 및 Actions artifact
+- **APK 바로 받기 (1차 debug)**: https://marvel090510-netizen.github.io/tape-diary/apk/tape-diary-debug.apk (약 5.9MB · Android 7.0 이상)
 
 ## 정한 것
 
@@ -47,11 +47,18 @@ android/             안드로이드 껍데기 (Kotlin · Gradle Kotlin DSL · W
 | Native → JS | `window.TapeNative.onLevel(l, r)` | VU 미터용 좌/우 음량 레벨(0~1) |
 | Native → JS | `window.TapeNative.onError(msg)` | 오류 메시지 |
 
-## APK 받기
+## APK 받기·설치
 
-1. GitHub 저장소의 **Releases**(태그 푸시·수동 실행 시 생성) 또는 **Actions → Android CI → artifact**에서 debug APK를 내려받습니다.
-2. 안드로이드 폰에서 APK를 열고, 처음 한 번 "출처를 알 수 없는 앱" 설치 허용을 켭니다.
+1. 폰에서 https://marvel090510-netizen.github.io/tape-diary/apk/tape-diary-debug.apk 를 열어 내려받습니다. (저장소의 `docs/apk/tape-diary-debug.apk` 와 같은 파일)
+2. 내려받은 APK를 열면 처음 한 번 "출처를 알 수 없는 앱" 설치 허용을 켭니다(설정 → 보안 → 출처를 알 수 없는 앱, 또는 파일 앱 안내에 따라 허용).
 3. 앱을 열고 **음원 접근 권한**(Android 13 이상: 오디오 파일 / 그 이하: 저장소)과 **알림 권한**을 허용하면 폰에 저장된 음원이 카세트로 나타납니다.
+4. 카세트를 위로 밀어 넣어 재생하고, 아래로 밀거나 꺼내기로 뺍니다.
+
+### 빌드 방식
+
+- `android/` 모듈은 Gradle 8.14.3 + AGP 8.13.2 + Kotlin 2.2.21 + Media3 1.11.1, compileSdk/targetSdk 36 · minSdk 24로 설정되어 있습니다.
+- `.github/workflows/android.yml` 은 push 시 debug APK를 빌드해 artifact 업로드, 태그(`v*`)·수동 실행 시 Release에 APK를 첨부하도록 작성되어 있습니다. (Pickle GitHub 앱 토큰에 Workflows 권한이 없어 이 워크플로 파일은 아직 푸시하지 못했고, 1차 APK는 같은 설정으로 로컬 Gradle 빌드해서 만들었습니다.)
+- 로컬 빌드 명령: `cd android && gradle assembleDebug` (JDK 17, Android SDK Platform 36, Build-Tools 36.0.0 필요)
 
 ## 로컬 미리보기
 
