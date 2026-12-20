@@ -2,8 +2,26 @@
 
 폰에 저장된 음원을, 카세트테이프를 덱에 꽂아 듣는 것처럼 재생하는 안드로이드 음악 앱입니다.
 
-- **웹 미리보기 (4차 화이트 덱)**: https://marvel090510-netizen.github.io/tape-diary/
-- **APK 바로 받기 (5차 debug)**: https://marvel090510-netizen.github.io/tape-diary/apk/tape-diary-debug.apk (Android 7.0 이상)
+- **웹 미리보기 (6차)**: https://marvel090510-netizen.github.io/tape-diary/
+- **APK 바로 받기 (6차 debug)**: https://marvel090510-netizen.github.io/tape-diary/apk/tape-diary-debug.apk (Android 7.0 이상)
+
+## 6차 (2026-12-21) — 실기기 피드백 7가지 수정 + 요청 기능 통합
+
+- **곡 바뀔 때 갈아끼는 모션**: 다음/이전 곡(상단 좌측 `〈` `〉`), 곡 끝 자동 다음 곡, 선반에서 다른 테이프 선택, 믹스테이프 수록곡 이동까지 모두 `문 열림 → 기존 테이프가 선반 쪽으로 빠짐 → 새 테이프가 선반에서 덱으로 상승 안착(서스펜션) → 문 닫힘` 공통 시퀀스(`performSwap`)로 재생됩니다.
+- **상단으로 옮긴 설정 버튼**: 우상단 gear 버튼(34×32, z-index 32)으로 이동. VFD 양옆 원형 버튼은 지우고 VFD 패널을 272px → 320px로 넓혔습니다.
+- **글자 깨짐 수정**: 웹은 자체 ID3v2.2/2.3/2.4·ID3v1 파서(`parseId3v2`)로 CP949/EUC-KR·UTF-8·UTF-16을 정확히 디코딩하고 라틴1 모지바케를 복원합니다(`fixMojibakeStr`). Android는 `Id3Tags.kt`로 MediaStore가 라틴1로 잘못 푼 태그를 원본 ID3에서 다시 읽습니다. 서로게이트/제어문자 정리, NFC 정규화, VFD 제목 자동 축소·마퀴로 글자 잘림도 없앴습니다.
+- **백그라운드 재생(Android)**: `FOREGROUND_SERVICE_MEDIA_PLAYBACK` 권한 + Media3 `MediaSessionService` + `setWakeMode(WAKE_MODE_LOCAL)`, `onPause/onStop`에서 재생을 멈추지 않습니다. 서비스가 재생 중 60ms마다 레벨, 약 240ms마다 상태(position·trackId)를 브리지로 보내고 `onResume`에서 목록·상태를 다시 동기화합니다.
+- **앨범아트 화질**: Android `TrackRepository`가 `MediaMetadataRetriever.embeddedPicture` 원본 → `loadThumbnail(1024px)` 순서로 뽑아 최대 1024px JPEG 88%로 보관하고, 첫 JSON에는 예산만큼만 싣고 나머지는 `NativePlayer.getArt(id)` 지연 로드. 웹은 원본 비율 유지 가운데 크롭(`preserveAspectRatio="xMidYMid slice"`) + 둥근 클립/그라데이션 마스킹.
+- **패널 버그**: VFD 메타 줄을 flex 레이아웃(아티스트 가변폭 + 카운터·시간·EQ 고정폭)으로 바꿔 겹침 제거. 경과 시간은 웹 `Audio.currentTime`·데모 시계·네이티브 폴링+주기 state로 매 프레임 갱신.
+- **나사 제거**: 덱·유리문·카세트 SVG의 모든 스크류 장식을 삭제.
+- **테이프 삽입/꺼내기 다듬기**: 선반 케이스 중심 ↔ 덱 베이 사이를 잇는 상승/하강 궤도, 도어 열림·닫힘과 안착 바운스, Web Audio 기계음(문 열림·종이 슬라이드·철컥·문 닫힘·꺼내기·탐색) 강화.
+- **버튼 소리**: PLAY/STOP/EJECT/REW/FF/POWER/상단 버튼 모두 저역 thock + 고역 찰칵의 묵직한 기계식 클릭음(Web Audio, WebView에서도 재생).
+- **POWER OFF = 앱 종료**: Android는 `NativePlayer.exitApp()` → 재생 정지·`stopService`·`finishAndRemoveTask()`, 웹은 `window.close()` 시도 후 꺼진 화면 유지 + 안내.
+- **케이스 속지·메모·스타일**: 선반/덱 테이프를 길게 누르면 케이스 모달. INDEX 종이 속지(제목·아티스트·시간·메모·날짜·가사 요약), 한 줄 메모·날짜 입력, 케이스 색 7종·라벨 스타일 5종을 테이프마다 저장(`tapeDiary.labels.v1`)하고 선반·덱에 반영.
+- **가사**: 웹 ID3 USLT/내장 가사 + `.lrc` 파일 연결(localStorage), Android `getLyrics`(같은 폴더 .lrc → ID3 USLT). 케이스 속지에서 전체 가사·현재 줄 하이라이트, 재생 중 선반 위 가사 칩 표시.
+- **믹스테이프(플레이리스트)**: 여러 곡을 1·2·3… 번호로 담은 테이프 생성·편집·삭제(localStorage). 라벨·표지·INDEX에 `1. 곡명` 목록, 재생 중 VFD 카운터 `01 / 03`, 속지·목록에서 번호 탭으로 바로 그 곡 재생, 상단 이전/다음 버튼·REW/FF로 수록곡 이동. Android는 `playQueue`로 ExoPlayer 대기열을 수록곡으로 묶습니다.
+- **테이프 파일 공유(.tapediary)**: 제목·스타일·메모·날짜·번호 트랙·곡 메타·가사·커버·음원(base64)을 담은 JSON 번들. 웹은 다운로드/`navigator.share`, Android는 `NativePlayer.shareTape` → 내부 저장소에 파일 생성 후 `FileProvider` + `ACTION_SEND` 공유 시트. 가져오기는 `+`·설정에서 파일 선택(웹은 IndexedDB 복원, Android는 `tape_library/`에 음원 저장 후 재실행 유지) + `ACTION_VIEW`/`ACTION_SEND` 인텐트 필터로 카톡·파일 앱에서 바로 열기.
+- **토글·부가 기능**: 랜덤 셔플, 한 곡 반복, 아날로그 테이프 히스(핑크 노이즈+58Hz 험+와우), 취침 타이머(10/15/30/60분 → 마지막 15초 볼륨 페이드 → 정지·전원 꺼짐; Android `setVolume`), 이어폰 끊김 자동 일시정지(`ACTION_AUDIO_BECOMING_NOISY` + ExoPlayer), 잠금화면·알림 MediaSession 컨트롤(이전/다음·재생/일시정지·앨범아트), REW/FF 18배속 릴 회전.
 
 ## 5차 (2026-12-21) — 실제 음원 넣기·재생 연결 · 재질 테마(SILVER / METAL)
 

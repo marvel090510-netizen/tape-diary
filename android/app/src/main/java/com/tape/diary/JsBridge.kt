@@ -40,4 +40,9 @@ object JsBridge {
     fun sendError(msg: String) {
         send("window.TapeNative && window.TapeNative.onError(${quote(msg)})")
     }
+
+    /** 외부(카톡·파일 앱 공유/열기)에서 받은 .tapediary 가져오기 결과({ok, playlist}) */
+    fun sendExternalTape(resultJson: String) {
+        send("window.TapeNative && window.TapeNative.onExternalTape(${quote(resultJson)})")
+    }
 }

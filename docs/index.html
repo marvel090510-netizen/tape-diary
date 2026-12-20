@@ -55,9 +55,20 @@
 <div id="app">
   <div id="stage">
 
-    <!-- ───────────── 최상단 바: 응답하라 1972 · POWER ───────────── -->
+    <!-- ───────────── 최상단 바: 응답하라 1972 · 곡 이동 · 설정 · POWER ───────────── -->
     <header class="topbar">
+      <div class="top-actions" role="group" aria-label="이전 곡 · 다음 곡">
+        <button class="chrome-btn" id="nav-prev" type="button" aria-label="이전 곡">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 5.5 8 12l6.5 6.5" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+        <button class="chrome-btn" id="nav-next" type="button" aria-label="다음 곡">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 5.5 16 12l-6.5 6.5" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+      </div>
       <h1 class="brand-title">응답하라 1972</h1>
+      <button class="mini-gear top-gear" id="btn-settings" type="button" aria-label="설정">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8.6a3.4 3.4 0 1 0 0 6.8 3.4 3.4 0 0 0 0-6.8Zm8.3 3.4a8.2 8.2 0 0 0-.14-1.5l2-1.56-1.9-3.3-2.36.95a8.1 8.1 0 0 0-2.6-1.5L14.9 2.2h-3.8l-.4 2.49a8.1 8.1 0 0 0-2.6 1.5l-2.36-.95-1.9 3.3 2 1.56a8.3 8.3 0 0 0 0 3l-2 1.56 1.9 3.3 2.36-.95a8.1 8.1 0 0 0 2.6 1.5l.4 2.49h3.8l.4-2.49a8.1 8.1 0 0 0 2.6-1.5l2.36.95 1.9-3.3-2-1.56c.09-.5.14-1 .14-1.5Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>
+      </button>
       <div class="power-cluster">
         <button class="power-switch is-on" id="btn-power" type="button" role="switch" aria-checked="true" aria-label="전원">
           <span class="power-switch__cap"><i class="ps-i">I</i><i class="ps-o">O</i></span>
@@ -71,11 +82,6 @@
 
     <!-- ───────────── 상단: 화이트 실버 카세트 덱 ───────────── -->
     <section id="deck" class="deck" aria-label="카세트 덱">
-      <i class="screw s-tl" aria-hidden="true"></i>
-      <i class="screw s-tr" aria-hidden="true"></i>
-      <i class="screw s-bl" aria-hidden="true"></i>
-      <i class="screw s-br" aria-hidden="true"></i>
-
       <div class="bay" id="bay">
         <div class="bay-back" aria-hidden="true">
           <i class="bay-grip bg-l"></i><i class="bay-grip bg-r"></i>
@@ -92,8 +98,6 @@
           <div class="door-glass"></div>
           <div class="door-sheen"></div>
           <div class="door-frame"></div>
-          <i class="glass-screw gs-tl"></i><i class="glass-screw gs-tr"></i>
-          <i class="glass-screw gs-bl"></i><i class="glass-screw gs-br"></i>
         </div>
       </div>
 
@@ -126,9 +130,6 @@
       </div>
 
       <div class="vfd-row">
-        <button class="nav-btn nav-prev" id="nav-prev" type="button" aria-label="이전 곡">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 5.5 8 12l6.5 6.5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>
-        </button>
         <div class="vfd" id="vfd" role="status" aria-live="polite">
           <div class="vfd-emit" id="vfd-emit">
             <div class="vfd-flash" id="vfd-flash" aria-hidden="true"></div>
@@ -145,9 +146,6 @@
           <div class="vfd-scan" aria-hidden="true"></div>
           <div class="vfd-sheen" aria-hidden="true"></div>
         </div>
-        <button class="nav-btn nav-next" id="nav-next" type="button" aria-label="다음 곡">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 5.5 16 12l-6.5 6.5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>
-        </button>
       </div>
     </section>
 
@@ -159,27 +157,29 @@
           <div class="shelf-rail" id="shelf-rail"></div>
           <div class="shelf-refl" id="shelf-refl" aria-hidden="true"><div class="shelf-refl-art" id="shelf-refl-art"></div></div>
           <div class="shelf-floor" aria-hidden="true"></div>
+          <button class="lyric-chip" id="lyric-chip" type="button" hidden>
+            <span class="lyric-chip__ico" aria-hidden="true">♪</span>
+            <span class="lyric-chip__txt" id="lyric-chip-txt"></span>
+          </button>
           <div id="native-banner" class="banner" hidden></div>
         </div>
         <div class="shelf-lip" aria-hidden="true"></div>
       </div>
     </section>
 
-    <button class="mini-gear" id="btn-settings" type="button" aria-label="설정">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8.6a3.4 3.4 0 1 0 0 6.8 3.4 3.4 0 0 0 0-6.8Zm8.3 3.4a8.2 8.2 0 0 0-.14-1.5l2-1.56-1.9-3.3-2.36.95a8.1 8.1 0 0 0-2.6-1.5L14.9 2.2h-3.8l-.4 2.49a8.1 8.1 0 0 0-2.6 1.5l-2.36-.95-1.9 3.3 2 1.56a8.3 8.3 0 0 0 0 3l-2 1.56 1.9 3.3 2.36-.95a8.1 8.1 0 0 0 2.6 1.5l.4 2.49h3.8l.4-2.49a8.1 8.1 0 0 0 2.6-1.5l2.36.95 1.9-3.3-2-1.56c.09-.5.14-1 .14-1.5Z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>
-    </button>
-
-    <!-- 기기 파일로 음악 추가 (웹·사파리) -->
-    <button class="mini-pill add-pill" id="btn-add" type="button" aria-label="음악 추가">
+    <!-- 기기 파일로 음악·테이프 추가 -->
+    <button class="mini-pill add-pill" id="btn-add" type="button" aria-label="음악·테이프 추가">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"/></svg>
-      <span>음악 추가</span>
+      <span id="add-pill-txt">음악 추가</span>
     </button>
-    <input id="file-input" type="file" accept="audio/*" multiple hidden>
+    <input id="file-input" type="file" accept="audio/*,.tapediary" multiple hidden>
+    <input id="tape-input" type="file" accept=".tapediary,application/json,application/octet-stream" hidden>
+    <input id="lrc-input" type="file" accept=".lrc,.txt,text/plain" hidden>
 
     <!-- 삽입·꺼내기 날아가는 테이프 (스테이지 좌표) -->
     <div id="fly" class="fly" aria-hidden="true"></div>
 
-    <!-- ───────────── 설정 시트 (라벨 꾸미기 · 정보) ───────────── -->
+    <!-- ───────────── 설정 시트 (라벨 꾸미기 · 재생 · 정보) ───────────── -->
     <div id="settings" class="settings" hidden>
       <div class="settings__panel" role="dialog" aria-modal="true" aria-label="설정">
         <header class="set-head">
@@ -202,13 +202,64 @@
             <div class="label-editor__note">화이트 실버 덱과 다크 건메탈 덱을 바꿔요. 고른 재질은 이 기기에 저장돼요.</div>
           </div>
 
-          <div class="set-cap">음악</div>
+          <div class="set-cap">재생</div>
+          <div class="set-card set-card--list">
+            <button class="set-row set-row--btn" id="set-shuffle" type="button" role="switch" aria-checked="false">
+              <span class="set-ico">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h3.4c2.2 0 3.4 1 4.4 2.7l2.4 4.6c1 1.7 2.2 2.7 4.4 2.7H21M3 17h3.4c1.5 0 2.6-.5 3.4-1.4M21 7h-3.4c-1.5 0-2.6.5-3.4 1.4M16 4l3 3-3 3M16 14l3 3-3 3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              </span>
+              <span class="set-txt"><b>랜덤 셔플</b><small>다음 곡을 선반에서 무작위로 골라요</small></span>
+              <span class="switch" aria-hidden="true"><i></i></span>
+            </button>
+            <button class="set-row set-row--btn" id="set-repeat" type="button" role="switch" aria-checked="false">
+              <span class="set-ico">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17 3l3 3-3 3M4 11V9a3 3 0 0 1 3-3h13M7 21l-3-3 3-3M20 13v2a3 3 0 0 1-3 3H4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/><text x="12" y="15.2" text-anchor="middle" style="font-size:6.5px;font-weight:800;fill:currentColor;font-family:Arial,sans-serif">1</text></svg>
+              </span>
+              <span class="set-txt"><b>한 곡 반복</b><small>지금 곡이 끝나면 처음부터 다시 재생해요</small></span>
+              <span class="switch" aria-hidden="true"><i></i></span>
+            </button>
+            <button class="set-row set-row--btn" id="set-hiss" type="button" role="switch" aria-checked="false">
+              <span class="set-ico">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10v4M8 7v10M12 5v14M16 8v8M20 10v4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
+              </span>
+              <span class="set-txt"><b>아날로그 테이프 히스</b><small>재생 중 은은한 카세트 노이즈를 깔아요</small></span>
+              <span class="switch" aria-hidden="true"><i></i></span>
+            </button>
+          </div>
+
+          <div class="set-cap">취침 타이머</div>
+          <div class="set-card">
+            <div class="seg" id="sleep-seg" role="group" aria-label="취침 타이머">
+              <button class="seg-opt is-sel" type="button" data-min="0">끔</button>
+              <button class="seg-opt" type="button" data-min="10">10분</button>
+              <button class="seg-opt" type="button" data-min="15">15분</button>
+              <button class="seg-opt" type="button" data-min="30">30분</button>
+              <button class="seg-opt" type="button" data-min="60">60분</button>
+            </div>
+            <div class="seg-note" id="sleep-note">끄면 정해진 시간 뒤 볼륨이 서서히 줄고 전원이 꺼져요.</div>
+          </div>
+
+          <div class="set-cap">음악 · 테이프</div>
           <div class="set-card set-card--list">
             <button class="set-row set-row--btn" id="set-add" type="button">
               <span class="set-ico">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
               </span>
               <span class="set-txt"><b>기기에서 음악 추가</b><small>MP3 · M4A · FLAC · WAV — 넣은 곡은 새로고침하면 사라져요</small></span>
+              <span class="set-chev" aria-hidden="true">›</span>
+            </button>
+            <button class="set-row set-row--btn" id="set-playlist" type="button">
+              <span class="set-ico">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M7 9.5h6M7 12.5h4M15.5 9h2M15.5 12h2M7 15.5h10" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" fill="none"/></svg>
+              </span>
+              <span class="set-txt"><b>믹스테이프 만들기</b><small>여러 곡을 1·2·3… 순서로 담은 테이프를 선반에 꽂아요</small></span>
+              <span class="set-chev" aria-hidden="true">›</span>
+            </button>
+            <button class="set-row set-row--btn" id="set-import-tape" type="button">
+              <span class="set-ico">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12M8 11l4 4 4-4M4 17v2.5h16V17" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              </span>
+              <span class="set-txt"><b>테이프 파일 가져오기</b><small>공유받은 .tapediary 파일을 열어 선반에 바로 꽂아요</small></span>
               <span class="set-chev" aria-hidden="true">›</span>
             </button>
             <button class="set-row set-row--btn" id="set-perm" type="button" hidden>
@@ -228,21 +279,29 @@
                 <span>제목</span>
                 <input id="label-input" type="text" maxlength="18" autocomplete="off" spellcheck="false" placeholder="테이프에 적을 제목 (18자)">
               </label>
+              <label class="label-editor__row">
+                <span>메모</span>
+                <input id="label-memo" type="text" maxlength="30" autocomplete="off" spellcheck="false" placeholder="한 줄 메모 (30자)">
+              </label>
+              <label class="label-editor__row">
+                <span>날짜</span>
+                <input id="label-date" type="text" maxlength="14" autocomplete="off" spellcheck="false" placeholder="예: 2026.12.21">
+              </label>
               <div class="label-editor__row">
                 <span>스파인 색</span>
                 <div class="swatches" id="swatches"></div>
               </div>
-              <div class="label-editor__note">바꾼 제목과 색은 이 기기에 자동으로 저장돼요.</div>
+              <div class="label-editor__note">바꾼 제목·메모·날짜·색은 이 기기에 자동으로 저장돼요. 케이스 색과 라벨 스타일은 선반에서 테이프를 길게 눌러 바꿔요.</div>
             </div>
           </div>
 
-          <div class="set-cap">케이스</div>
+          <div class="set-cap">케이스 · 속지</div>
           <div class="set-card set-card--list">
             <button class="set-row set-row--btn" id="set-case" type="button">
               <span class="set-ico">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="2" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M8 3v18M12 7h4M12 10.5h4" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" fill="none"/></svg>
               </span>
-              <span class="set-txt"><b>케이스 열기</b><small>테이프 케이스를 열어 확인해요</small></span>
+              <span class="set-txt"><b>케이스 열기 · 속지 보기</b><small>종이 속지·메모·가사·케이스 색을 확인하고 꾸며요</small></span>
               <span class="set-chev" aria-hidden="true">›</span>
             </button>
           </div>
@@ -253,7 +312,7 @@
               <span class="set-ico">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="18" height="12" rx="2" fill="none" stroke="currentColor" stroke-width="1.6"/><circle cx="8.5" cy="12" r="1.6" fill="currentColor"/><circle cx="15.5" cy="12" r="1.6" fill="currentColor"/></svg>
               </span>
-              <span class="set-txt"><b>응답하라 1972 · 테이프 다이어리</b><small>5차 · 실제 음원 재생 연결</small></span>
+              <span class="set-txt"><b>응답하라 1972 · 테이프 다이어리</b><small>6차 · 배경 재생 · 믹스테이프 · 가사</small></span>
             </div>
             <div class="set-row">
               <span class="set-ico">
@@ -272,7 +331,7 @@
       </div>
     </div>
 
-    <!-- ───────────── 케이스 열기 모달 ───────────── -->
+    <!-- ───────────── 케이스 열기 · 종이 속지 모달 ───────────── -->
     <div id="modal" class="modal" hidden>
       <div class="modal__backdrop" data-close="1"></div>
       <div class="modal__sheet" role="dialog" aria-modal="true" aria-label="테이프 케이스">
@@ -289,6 +348,62 @@
               <div class="jewel-lid-front" id="jewel-lid-front"></div>
               <div class="jewel-lid-back"><span>응답하라 1972</span></div>
             </div>
+          </div>
+        </div>
+        <div class="case-meta">
+          <b id="case-title"></b>
+          <span id="case-sub"></span>
+          <span id="case-dur"></span>
+        </div>
+        <div class="case-edit" id="case-edit">
+          <div class="case-row">
+            <label class="case-field"><span>한 줄 메모</span><input id="case-memo" type="text" maxlength="30" autocomplete="off" placeholder="예: 밤에 듣기 좋은 곡"></label>
+            <label class="case-field case-field--date"><span>날짜</span><input id="case-date" type="text" maxlength="14" autocomplete="off" placeholder="2026.12.21"></label>
+          </div>
+          <div class="case-cap">케이스 색</div>
+          <div class="case-opts" id="case-colors"></div>
+          <div class="case-cap">라벨 스타일</div>
+          <div class="case-opts" id="case-styles"></div>
+          <div class="case-pl" id="case-playlist-box" hidden></div>
+          <div class="case-lyrics-head" id="case-lyrics-head">
+            <span class="case-cap">가사</span>
+            <span class="case-lyrics-btns">
+              <button class="mini-btn" id="case-lrc-load" type="button">.lrc 불러오기</button>
+              <button class="mini-btn" id="case-lrc-clear" type="button" hidden>가사 지우기</button>
+            </span>
+          </div>
+          <div class="case-lyrics" id="case-lyrics" aria-live="off"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ───────────── 믹스테이프(플레이리스트) 편집 모달 ───────────── -->
+    <div id="pl-editor" class="modal" hidden>
+      <div class="modal__backdrop" data-close-pl="1"></div>
+      <div class="modal__sheet" role="dialog" aria-modal="true" aria-label="믹스테이프 만들기">
+        <div class="modal__head">
+          <h3 id="pl-title">믹스테이프 만들기</h3>
+          <button class="modal__close" id="pl-close" type="button">닫기 ✕</button>
+        </div>
+        <div class="pl-body">
+          <div class="case-row">
+            <label class="case-field"><span>테이프 제목</span><input id="pl-name" type="text" maxlength="18" autocomplete="off" placeholder="믹스테이프 제목 (18자)"></label>
+            <label class="case-field case-field--date"><span>날짜</span><input id="pl-date" type="text" maxlength="14" autocomplete="off" placeholder="2026.12.21"></label>
+          </div>
+          <label class="case-field"><span>한 줄 메모</span><input id="pl-memo" type="text" maxlength="30" autocomplete="off" placeholder="예: 출퇴근길 모음"></label>
+          <div class="case-cap">테이프 색</div>
+          <div class="case-opts" id="pl-colors"></div>
+          <div class="case-cap">라벨 스타일</div>
+          <div class="case-opts" id="pl-styles"></div>
+          <div class="case-cap">수록곡 <span id="pl-count">0곡</span></div>
+          <div class="pl-selected" id="pl-selected"></div>
+          <div class="case-cap">선반에서 추가</div>
+          <div class="pl-pool" id="pl-pool"></div>
+          <div class="pl-actions">
+            <button class="pl-cancel" id="pl-delete" type="button" hidden>테이프 삭제</button>
+            <span class="pl-spacer"></span>
+            <button class="pl-cancel" id="pl-cancel" type="button">취소</button>
+            <button class="pl-save" id="pl-save" type="button">테이프 만들기</button>
           </div>
         </div>
       </div>
