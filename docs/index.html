@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-<meta name="theme-color" content="#3a2114">
+<meta name="theme-color" content="#0b0c0d">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title>테이프 다이어리</title>
@@ -11,212 +11,140 @@
 </head>
 <body>
 
-<!-- 모든 카세트 SVG가 함께 쓰는 재질 정의 -->
+<!-- 모든 카세트 커버 SVG가 함께 쓰는 재질 정의 -->
 <svg class="svg-defs" width="0" height="0" aria-hidden="true" focusable="false">
   <defs>
-    <linearGradient id="gShellShade" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#fff" stop-opacity=".38"/>
-      <stop offset=".12" stop-color="#fff" stop-opacity=".08"/>
+    <linearGradient id="gBandShade" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fff" stop-opacity=".26"/>
+      <stop offset=".07" stop-color="#fff" stop-opacity=".06"/>
       <stop offset=".55" stop-color="#000" stop-opacity="0"/>
-      <stop offset="1" stop-color="#000" stop-opacity=".32"/>
+      <stop offset="1" stop-color="#000" stop-opacity=".30"/>
     </linearGradient>
-    <linearGradient id="gWindow" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#241812"/>
-      <stop offset=".45" stop-color="#120d0a"/>
-      <stop offset="1" stop-color="#1d1511"/>
+    <linearGradient id="gPaper" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#fff" stop-opacity=".30"/>
+      <stop offset=".40" stop-color="#fff" stop-opacity="0"/>
+      <stop offset="1" stop-color="#000" stop-opacity=".10"/>
     </linearGradient>
-    <radialGradient id="gPack" cx=".42" cy=".38" r=".72">
-      <stop offset="0" stop-color="#7b5741"/>
-      <stop offset=".32" stop-color="#5d4130"/>
-      <stop offset=".36" stop-color="#4b3325"/>
-      <stop offset=".56" stop-color="#4b3325"/>
-      <stop offset=".60" stop-color="#3c281c"/>
-      <stop offset=".78" stop-color="#3c281c"/>
-      <stop offset=".82" stop-color="#2f1f16"/>
-      <stop offset="1" stop-color="#1c110b"/>
+    <linearGradient id="gWin" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2a2d30"/>
+      <stop offset=".30" stop-color="#111214"/>
+      <stop offset="1" stop-color="#1c1e21"/>
+    </linearGradient>
+    <radialGradient id="gPack" cx=".42" cy=".40" r=".72">
+      <stop offset="0" stop-color="#3d332a"/>
+      <stop offset=".5" stop-color="#221a15"/>
+      <stop offset="1" stop-color="#0e0b09"/>
     </radialGradient>
-    <linearGradient id="gPackRing" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#fff" stop-opacity=".12"/>
-      <stop offset=".25" stop-color="#fff" stop-opacity="0"/>
-      <stop offset=".7" stop-color="#000" stop-opacity="0"/>
-      <stop offset="1" stop-color="#000" stop-opacity=".35"/>
-    </linearGradient>
-    <linearGradient id="gScrew" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#fbfbf8"/>
-      <stop offset=".45" stop-color="#b9b8b0"/>
-      <stop offset=".75" stop-color="#7c7b74"/>
-      <stop offset="1" stop-color="#dcdbd4"/>
-    </linearGradient>
-    <linearGradient id="gChrome" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#fffffd"/>
-      <stop offset=".16" stop-color="#e2e2dc"/>
-      <stop offset=".46" stop-color="#b9b9b2"/>
-      <stop offset=".78" stop-color="#8b8b84"/>
-      <stop offset=".92" stop-color="#c8c8c1"/>
-      <stop offset="1" stop-color="#ffffff"/>
-    </linearGradient>
-    <radialGradient id="gKnob" cx=".38" cy=".32" r=".75">
+    <radialGradient id="gHub" cx=".40" cy=".34" r=".78">
+      <stop offset="0" stop-color="#fbf7ea"/>
+      <stop offset=".55" stop-color="#ddd5bf"/>
+      <stop offset="1" stop-color="#9a9281"/>
+    </radialGradient>
+    <linearGradient id="gChromeTxt" x1="0" y1="0" x2="0" y2="1">
       <stop offset="0" stop-color="#ffffff"/>
-      <stop offset=".3" stop-color="#d9d9d2"/>
-      <stop offset=".62" stop-color="#9a9a93"/>
-      <stop offset=".85" stop-color="#65655f"/>
-      <stop offset="1" stop-color="#bdbdb6"/>
-    </radialGradient>
-    <linearGradient id="gMeterFace" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#f8e2ad"/>
-      <stop offset=".38" stop-color="#f1c877"/>
-      <stop offset=".8" stop-color="#e2a54c"/>
-      <stop offset="1" stop-color="#c98634"/>
+      <stop offset=".44" stop-color="#b9bcc0"/>
+      <stop offset=".56" stop-color="#6f7276"/>
+      <stop offset="1" stop-color="#e4e6e8"/>
     </linearGradient>
-    <linearGradient id="gBezel" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#f5f3ec"/>
-      <stop offset=".5" stop-color="#c3c1b8"/>
-      <stop offset="1" stop-color="#8e8c85"/>
+    <linearGradient id="gShell" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fff" stop-opacity=".10"/>
+      <stop offset=".25" stop-color="#fff" stop-opacity="0"/>
+      <stop offset="1" stop-color="#000" stop-opacity=".45"/>
     </linearGradient>
-    <radialGradient id="gVignette" cx=".5" cy=".42" r=".75">
-      <stop offset="0" stop-color="#000" stop-opacity="0"/>
-      <stop offset=".72" stop-color="#000" stop-opacity=".12"/>
-      <stop offset="1" stop-color="#000" stop-opacity=".48"/>
+    <radialGradient id="gVuFace" cx=".5" cy=".82" r=".92">
+      <stop offset="0" stop-color="#f9e8b8"/>
+      <stop offset=".55" stop-color="#ebc676"/>
+      <stop offset="1" stop-color="#b5853a"/>
     </radialGradient>
   </defs>
 </svg>
 
-<div id="app" class="wood">
+<div id="app" data-screen="shelf">
 
-  <!-- ───────────── 목록 화면 ───────────── -->
-  <section id="screen-list" class="screen screen--list is-active" aria-label="테이프 목록">
-
-    <header class="topbar">
-      <div class="brand-plaque">
-        <svg class="brand-icon" viewBox="0 0 34 34" aria-hidden="true">
-          <rect x="2" y="6" width="30" height="22" rx="4" fill="#2a1b12"/>
-          <rect x="6" y="9" width="22" height="7" rx="1.5" fill="#f1e2bd"/>
-          <circle cx="12" cy="21" r="4" fill="#efe9da" stroke="#8f887c" stroke-width="1"/>
-          <circle cx="22" cy="21" r="4" fill="#efe9da" stroke="#8f887c" stroke-width="1"/>
-          <circle cx="12" cy="21" r="1.4" fill="#2a1b12"/>
-          <circle cx="22" cy="21" r="1.4" fill="#2a1b12"/>
-        </svg>
-        <div class="brand-plaque__text">
-          <h1>테이프 다이어리</h1>
-          <p>STEREO CASSETTE DECK · TD-80</p>
-        </div>
-      </div>
-      <button id="btn-add" class="chrome-pill" type="button">＋ 음원 추가</button>
-      <input id="file-input" type="file" accept="audio/*" multiple hidden>
+  <!-- ───────────── 1) 선반 목록 화면 ───────────── -->
+  <section id="shelf" class="screen" aria-label="테이프 선반">
+    <header class="shelf-top">
+      <span class="shelf-brand">테이프 다이어리</span>
+      <span class="shelf-sub">STEREO CASSETTE DECK · TD-20</span>
     </header>
 
-    <div class="deck-mini cream-panel">
-      <i class="screw tl"></i><i class="screw tr"></i><i class="screw bl"></i><i class="screw br"></i>
-      <div class="deck-slot" id="deck-slot">
-        <div class="slot-inner">
-          <div class="slot-spindle slot-spindle--l"></div>
-          <div class="slot-spindle slot-spindle--r"></div>
-          <div class="slot-hint">
-            <span class="slot-arrow">↑</span>
-            <span>카세트를 위로 밀어 넣으세요</span>
-          </div>
-          <div class="slot-lamp"></div>
-          <div class="slot-loaded" id="slot-loaded"></div>
-        </div>
-        <div class="slot-glass"></div>
+    <div class="shelf-stage" id="shelf-stage">
+      <div class="shelf-rail" id="shelf-rail"></div>
+      <div class="shelf-refl" id="shelf-refl" aria-hidden="true">
+        <div class="shelf-refl-art" id="shelf-refl-art"></div>
       </div>
-      <div class="deck-mini__foot">
-        <span class="deck-mini__tag">TAPE&nbsp;SLOT</span>
-        <span class="deck-mini__brand">AUTO&nbsp;STOP · STEREO</span>
-        <span class="mini-knobs"><i class="knob knob--sm"></i><i class="knob knob--sm"></i></span>
+      <div class="shelf-floor" id="shelf-floor" aria-hidden="true"></div>
+      <div id="native-banner" class="banner" hidden></div>
+    </div>
+
+    <footer class="shelf-foot">
+      <div class="shelf-meta">
+        <div class="shelf-title" id="shelf-title">—</div>
+        <div class="shelf-artist" id="shelf-artist">알 수 없는 아티스트</div>
       </div>
-    </div>
-
-    <div class="shelf-head">
-      <span class="shelf-title">내 테이프</span>
-      <span class="shelf-count" id="shelf-count"></span>
-    </div>
-
-    <div class="shelf" id="shelf">
-      <div class="shelf-track" id="shelf-track"></div>
-    </div>
-    <div class="shelf-foot">
-      <span>옆으로 넘겨 보세요 · 카세트를 위로 밀면 덱에 쏙</span>
-    </div>
-
-    <div id="native-banner" class="banner" hidden></div>
+      <div class="shelf-pager">
+        <span class="pager-dots" id="pager-dots" aria-hidden="true"></span>
+        <span class="pager-num" id="pager-num">01 / 06</span>
+        <button class="pager-btn" id="pager-prev" type="button" aria-label="이전 테이프">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 4.5 7.5 12 15 19.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+        <button class="pager-btn" id="pager-next" type="button" aria-label="다음 테이프">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4.5 16.5 12 9 19.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+      </div>
+    </footer>
+    <div class="shelf-hint">케이스를 위로 밀면 덱에 꽂혀요 · 옆으로 넘겨 보기</div>
   </section>
 
-  <!-- ───────────── 재생 화면 ───────────── -->
-  <section id="screen-player" class="screen screen--player" aria-label="재생 화면" aria-hidden="true">
-
-    <header class="player-top cream-panel">
-      <i class="screw tl"></i><i class="screw tr"></i><i class="screw bl"></i><i class="screw br"></i>
-      <div class="player-top__brand">
-        <h2>테이프 다이어리</h2>
-        <p>TD-80 · STEREO CASSETTE DECK</p>
+  <!-- ───────────── 2) 재생 화면 (다크 덱) ───────────── -->
+  <section id="player" class="screen" aria-label="재생 화면" aria-hidden="true">
+    <header class="p-top p-ui">
+      <div class="p-row p-row--brand">
+        <span class="p-brand">POCKETCASS · TD-20</span>
+        <span class="p-count" id="p-count">01 / 06</span>
       </div>
-      <div class="player-top__knobs">
-        <span class="knob knob--deco"></span>
-        <span class="knob knob--deco"></span>
+      <div class="p-row p-row--title">
+        <div class="p-names">
+          <span id="p-title">—</span>
+          <span id="p-artist">알 수 없는 아티스트</span>
+        </div>
+        <span id="p-time">0:00 / 0:00</span>
       </div>
     </header>
 
-    <div class="bay-panel cream-panel">
+    <div class="deck">
       <i class="screw tl"></i><i class="screw tr"></i><i class="screw bl"></i><i class="screw br"></i>
+
       <div class="bay" id="bay">
-        <div class="bay-lamp"></div>
-        <div class="bay-cassette" id="bay-cassette"></div>
-        <div class="bay-glass"></div>
-      </div>
-      <div class="bay-meta">
-        <div class="bay-title" id="player-title">—</div>
-        <div class="bay-sub" id="player-artist">—</div>
-      </div>
-    </div>
-
-    <div class="vu-panel cream-panel">
-      <i class="screw tl"></i><i class="screw tr"></i><i class="screw bl"></i><i class="screw br"></i>
-      <div class="grill grill--l" aria-hidden="true"></div>
-      <div class="vu-meter" id="vu-meter" aria-label="VU 미터">
-        <div class="vu-meter__face" id="vu-face"></div>
-        <div class="vu-meter__glass"></div>
-      </div>
-      <div class="grill grill--r" aria-hidden="true"></div>
-    </div>
-
-    <div class="controls-panel cream-panel">
-      <i class="screw tl"></i><i class="screw tr"></i><i class="screw bl"></i><i class="screw br"></i>
-
-      <div class="btn-grid">
-        <div class="ctrl">
-          <button class="chrome-btn" id="btn-play" type="button" aria-label="재생">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.2v13.6L19 12z" fill="currentColor"/></svg>
-          </button><span class="ctrl__label">재생</span>
+        <div class="bay-zoom">
+          <div class="bay-back">
+            <span class="bay-emboss">PocketCass</span>
+            <i class="bay-spindle s1"></i><i class="bay-spindle s2"></i>
+            <div class="bay-sensors"></div>
+          </div>
+          <div class="bay-index" id="bay-index" aria-hidden="true">
+            <span class="idx-head">INDEX</span>
+            <span class="idx-title" id="idx-title"></span>
+            <i class="idx-rule r1"></i><i class="idx-rule r2"></i>
+          </div>
+          <div class="bay-tape" id="bay-tape"></div>
+          <div class="door" id="door" aria-hidden="true">
+            <div class="door-glass"></div>
+            <div class="door-sheen"></div>
+            <div class="door-frame"></div>
+            <div class="door-bar"></div>
+            <div class="door-latch"></div>
+          </div>
         </div>
-        <div class="ctrl">
-          <button class="chrome-btn" id="btn-pause" type="button" aria-label="일시정지">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6.5" y="5.2" width="4" height="13.6" rx="1" fill="currentColor"/><rect x="13.5" y="5.2" width="4" height="13.6" rx="1" fill="currentColor"/></svg>
-          </button><span class="ctrl__label">일시정지</span>
-        </div>
-        <div class="ctrl">
-          <button class="chrome-btn" id="btn-stop" type="button" aria-label="정지">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="1.5" fill="currentColor"/></svg>
-          </button><span class="ctrl__label">정지</span>
-        </div>
-        <div class="ctrl">
-          <button class="chrome-btn" id="btn-rew" type="button" aria-label="되감기">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6.2v11.6L3.6 12zM21.4 6.2v11.6L13 12z" fill="currentColor"/></svg>
-          </button><span class="ctrl__label">되감기</span>
-        </div>
-        <div class="ctrl">
-          <button class="chrome-btn" id="btn-ff" type="button" aria-label="빨리감기">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.6 6.2v11.6L11 12zM12 6.2v11.6L20.4 12z" fill="currentColor"/></svg>
-          </button><span class="ctrl__label">빨리감기</span>
-        </div>
-        <div class="ctrl">
-          <button class="chrome-btn chrome-btn--eject" id="btn-eject" type="button" aria-label="꺼내기">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4.8l7.6 8.4H4.4z" fill="currentColor"/><rect x="4.4" y="15.2" width="15.2" height="2.8" rx="1.2" fill="currentColor"/></svg>
-          </button><span class="ctrl__label">꺼내기</span>
-        </div>
+        <i class="bay-led" id="bay-led"></i>
       </div>
 
-      <div class="seek-row">
+      <div class="vu-panel p-ui">
+        <div class="vu-meter" id="vu-l"></div>
+        <div class="vu-meter" id="vu-r"></div>
+      </div>
+
+      <div class="seek-row p-ui">
         <span class="time" id="time-cur">0:00</span>
         <div class="seek" id="seek" role="slider" aria-label="테이프 위치" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
           <div class="seek__groove"></div>
@@ -226,14 +154,38 @@
         <span class="time" id="time-dur">0:00</span>
       </div>
 
-      <div class="extra-row">
-        <button class="soft-btn" id="btn-case" type="button">케이스 열기</button>
-        <button class="soft-btn" id="btn-label" type="button">라벨 꾸미기</button>
+      <div class="keys" role="group" aria-label="전송 버튼">
+        <button class="key" id="btn-rew" type="button" aria-label="되감기">
+          <i class="led"></i>
+          <svg viewBox="0 0 30 20" aria-hidden="true"><path d="M14.5 2.5v15L3 10zM27.5 2.5v15L16 10z" fill="currentColor"/></svg>
+        </button>
+        <button class="key" id="btn-play" type="button" aria-label="재생">
+          <i class="led"></i>
+          <svg viewBox="0 0 30 20" aria-hidden="true"><path d="M9 2.2v15.6L25 10z" fill="currentColor"/></svg>
+        </button>
+        <button class="key" id="btn-stop" type="button" aria-label="정지">
+          <i class="led"></i>
+          <svg viewBox="0 0 30 20" aria-hidden="true"><rect x="8" y="3" width="14" height="14" rx="1.4" fill="currentColor"/></svg>
+        </button>
+        <button class="key" id="btn-ff" type="button" aria-label="빨리감기">
+          <i class="led"></i>
+          <svg viewBox="0 0 30 20" aria-hidden="true"><path d="M2.5 2.5v15L14 10zM15.5 2.5v15L27 10z" fill="currentColor"/></svg>
+        </button>
+        <button class="key key--eject" id="btn-eject" type="button" aria-label="꺼내기">
+          <i class="led"></i>
+          <svg viewBox="0 0 30 20" aria-hidden="true"><path d="M15 2.5 25 13H5z" fill="currentColor"/><rect x="5" y="15.2" width="20" height="2.6" rx="1" fill="currentColor"/></svg>
+        </button>
       </div>
 
-      <div class="player-hint">카세트를 아래로 밀거나 꺼내기를 누르면 빠져나와요</div>
+      <div class="extra p-ui">
+        <button class="ghost" id="btn-case" type="button">케이스 열기</button>
+        <button class="ghost" id="btn-label" type="button">라벨 꾸미기</button>
+      </div>
     </div>
   </section>
+
+  <!-- 날아가는 테이프 (삽입·꺼내기 공용) -->
+  <div id="fly" class="fly" aria-hidden="true"></div>
 
   <!-- ───────────── 케이스 · 라벨 모달 ───────────── -->
   <div id="modal" class="modal" hidden>
@@ -243,20 +195,17 @@
         <h3 id="modal-track-title">케이스</h3>
         <button class="modal__close" id="modal-close" type="button">닫기 ✕</button>
       </div>
-
       <div class="case-stage">
         <div class="jewel" id="jewel">
-          <div class="jewel__inlay" id="jewel-inlay"></div>
-          <div class="jewel__tray" id="jewel-tray"></div>
-          <div class="jewel__lid" id="jewel-lid">
-            <div class="jewel__lid-label" id="jewel-lid-label"></div>
-            <div class="jewel__lid-spine"></div>
-            <div class="jewel__shine"></div>
+          <div class="jewel-inside">
+            <div class="jewel-tray" id="jewel-tray"></div>
           </div>
-          <div class="jewel__hinge"></div>
+          <div class="jewel-lid" id="jewel-lid">
+            <div class="jewel-lid-front" id="jewel-lid-front"></div>
+            <div class="jewel-lid-back"><span>PocketCass</span></div>
+          </div>
         </div>
       </div>
-
       <div class="label-editor">
         <label class="label-editor__row">
           <span>테이프 제목</span>
@@ -272,7 +221,6 @@
   </div>
 
   <div id="toast" class="toast" hidden></div>
-  <div id="flying" class="flying" aria-hidden="true"></div>
 </div>
 
 <script src="app.js"></script>
