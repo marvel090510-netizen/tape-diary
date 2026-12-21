@@ -22,6 +22,7 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import org.json.JSONObject
 
 /**
  * 테이프 다이어리 — WebView 껍데기.
@@ -42,6 +43,7 @@ class MainActivity : Activity() {
     private var pendingTracks = false
     private var pendingTapeResult: String? = null
     private var pendingFileCallback: ValueCallback<Array<Uri>>? = null
+    private var pendingSaveTape: Pair<String, String>? = null
 
     private val audioPermission: String
         get() = if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_AUDIO
@@ -208,6 +210,30 @@ class MainActivity : Activity() {
         }
     }
 
+    /**
+     * .tapediary 파일 저장 창(ACTION_CREATE_DOCUMENT)을 띄운다.
+     * Android 9 이하이거나 MediaStore.Downloads 저장에 실패했을 때의 폴백으로,
+     * 사용자가 원하는 폴더를 고르면 onActivityResult에서 그곳에 저장한다.
+     */
+    fun startSaveTapeDocument(fileName: String, json: String) {
+        try {
+            pendingSaveTape = fileName to json
+            val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+                addCategory(Intent.CATEGORY_OPENABLE)
+                type = "application/octet-stream"
+                putExtra(Intent.EXTRA_TITLE, fileName)
+            }
+            @Suppress("DEPRECATION")
+            startActivityForResult(intent, REQ_SAVE_TAPE)
+        } catch (_: Exception) {
+            pendingSaveTape = null
+            JsBridge.sendTapeSaved(JSONObject().apply {
+                put("ok", false)
+                put("error", "SAVE_FAILED")
+            }.toString())
+        }
+    }
+
     /** 재생 명령 전 서비스가 없을 때 백그라운드 서비스로 띄운다(포그라운드 액티비티에서 허용). */
     fun startPlaybackService() {
         try {
@@ -279,6 +305,39 @@ class MainActivity : Activity() {
     @Deprecated("Activity 결과 처리")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == REQ_SAVE_TAPE) {
+            val pending = pendingSaveTape
+            pendingSaveTape = null
+            val uri = if (resultCode == RESULT_OK) data?.data else null
+            if (pending == null || uri == null) {
+                // 사용자가 저장 창을 취소함
+                JsBridge.sendTapeSaved(JSONObject().apply {
+                    put("ok", false)
+                    put("cancelled", true)
+                }.toString())
+                return
+            }
+            Thread {
+                val ok = try {
+                    val os = contentResolver.openOutputStream(uri)
+                    if (os != null) {
+                        os.use { it.write(pending.second.toByteArray(Charsets.UTF_8)); it.flush() }
+                        true
+                    } else false
+                } catch (_: Exception) { false }
+                val res = JSONObject()
+                if (ok) {
+                    res.put("ok", true)
+                    res.put("fileName", pending.first)
+                    res.put("location", "document")
+                } else {
+                    res.put("ok", false)
+                    res.put("error", "SAVE_FAILED")
+                }
+                JsBridge.sendTapeSaved(res.toString())
+            }.start()
+            return
+        }
         if (requestCode == REQ_FILE_CHOOSER) {
             val cb = pendingFileCallback
             pendingFileCallback = null
@@ -348,6 +407,7 @@ class MainActivity : Activity() {
     override fun onDestroy() {
         try { pendingFileCallback?.onReceiveValue(null) } catch (_: Exception) {}
         pendingFileCallback = null
+        pendingSaveTape = null
         JsBridge.emit = null
         super.onDestroy()
     }
@@ -355,5 +415,6 @@ class MainActivity : Activity() {
     companion object {
         private const val REQ_PERMISSIONS = 7001
         private const val REQ_FILE_CHOOSER = 7002
+        private const val REQ_SAVE_TAPE = 7003
     }
 }

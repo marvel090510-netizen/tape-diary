@@ -21,6 +21,7 @@
 - **가사**: 웹 ID3 USLT/내장 가사 + `.lrc` 파일 연결(localStorage), Android `getLyrics`(같은 폴더 .lrc → ID3 USLT). 케이스 속지에서 전체 가사·현재 줄 하이라이트, 재생 중 선반 위 가사 칩 표시.
 - **믹스테이프(플레이리스트)**: 여러 곡을 1·2·3… 번호로 담은 테이프 생성·편집·삭제(localStorage). 라벨·표지·INDEX에 `1. 곡명` 목록, 재생 중 VFD 카운터 `01 / 03`, 속지·목록에서 번호 탭으로 바로 그 곡 재생, 상단 이전/다음 버튼·REW/FF로 수록곡 이동. Android는 `playQueue`로 ExoPlayer 대기열을 수록곡으로 묶습니다.
 - **테이프 파일 공유(.tapediary)**: 제목·스타일·메모·날짜·번호 트랙·곡 메타·가사·커버·음원(base64)을 담은 JSON 번들. 웹은 다운로드/`navigator.share`, Android는 `NativePlayer.shareTape` → 내부 저장소에 파일 생성 후 `FileProvider` + `ACTION_SEND` 공유 시트. 가져오기는 `+`·설정에서 파일 선택(웹은 IndexedDB 복원, Android는 `tape_library/`에 음원 저장 후 재실행 유지) + `ACTION_VIEW`/`ACTION_SEND` 인텐트 필터로 카톡·파일 앱에서 바로 열기.
+- **플레이리스트 테이프 파일로 저장(8차)**: 케이스 모달의 `테이프 파일 공유` 옆과 믹스테이프 편집 모달 하단에 `파일로 저장` 버튼. Android는 `NativePlayer.saveTape(specJson)` → `MediaStore.Downloads`의 `Download/` 폴더에 `{제목}.tapediary`로 바로 저장(같은 이름이 있으면 `{제목} (1).tapediary`), Android 9 이하·실패 시 `ACTION_CREATE_DOCUMENT` 저장 창으로 폴백, 결과는 `TapeNative.onTapeSaved(json)` → 토스트 `다운로드 폴더에 저장했어요 · {파일명}`. 웹은 공유 시트 없이 `<a download>`로 즉시 내려받기.
 - **토글·부가 기능**: 랜덤 셔플, 한 곡 반복, 아날로그 테이프 히스(핑크 노이즈+58Hz 험+와우), 취침 타이머(10/15/30/60분 → 마지막 15초 볼륨 페이드 → 정지·전원 꺼짐; Android `setVolume`), 이어폰 끊김 자동 일시정지(`ACTION_AUDIO_BECOMING_NOISY` + ExoPlayer), 잠금화면·알림 MediaSession 컨트롤(이전/다음·재생/일시정지·앨범아트), REW/FF 18배속 릴 회전.
 
 ## 5차 (2026-12-21) — 실제 음원 넣기·재생 연결 · 재질 테마(SILVER / METAL)
@@ -112,6 +113,8 @@ docs/                GitHub Pages 배포본 (web/ 미러 + docs/apk/tape-diary-d
 | Native → JS | `window.TapeNative.onState(json)` | 재생 상태 `{status, position, duration, trackId}` (`playing`/`paused`/`buffering`/`ended`/`stopped`) |
 | Native → JS | `window.TapeNative.onLevel(l, r)` | 좌/우 음량 레벨(0~1) → VFD 이퀄라이저 |
 | Native → JS | `window.TapeNative.onError(msg)` | 오류 메시지 |
+| JS → Native | `saveTape(specJson)` | 플레이리스트 테이프를 `Download/` 폴더에 `.tapediary` 파일로 저장(Android 10+ MediaStore, 그 외/실패 시 `ACTION_CREATE_DOCUMENT` 폴백) |
+| Native → JS | `window.TapeNative.onTapeSaved(json)` | 저장 결과 `{ok, fileName, location}` (`downloads`/`document`) 또는 `{ok:false, cancelled}` / `{ok:false, error}` |
 
 ## APK 받기·설치
 

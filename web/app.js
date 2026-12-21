@@ -178,6 +178,19 @@
     onLevel(l, r) { state.nativeLevel = { l: clamp(Number(l) || 0, 0, 1), r: clamp(Number(r) || 0, 0, 1), t: performance.now() }; },
     onError(msg) { toast('재생 오류: ' + msg); },
     onAppResume() { try { syncFromNative(); } catch (e) {} },
+    onTapeSaved(payload) {
+      try {
+        const obj = typeof payload === 'string' ? JSON.parse(payload) : payload;
+        if (obj && obj.ok) {
+          const fname = obj.fileName || '테이프.tapediary';
+          toast((obj.location === 'downloads' ? '다운로드 폴더에 저장했어요 · ' : '파일에 저장했어요 · ') + fname);
+        } else if (obj && obj.cancelled) {
+          // 사용자가 저장 창을 닫음 — 조용히 넘어간다
+        } else {
+          toast('테이프 파일을 저장하지 못했어요');
+        }
+      } catch (e) { toast('테이프 파일을 저장하지 못했어요'); }
+    },
     onExternalTape(payload) {
       try {
         const obj = typeof payload === 'string' ? JSON.parse(payload) : payload;
@@ -2792,12 +2805,15 @@
         <div class="pl-track-list">${list.length ? list.map((tr, i) => `<button class="pl-track-row${(dk.loaded && dk.idx === idx && (dk.subIdx || 0) === i) ? ' is-cur' : ''}" type="button" data-sub="${i}"><span class="pl-num">${i + 1}</span><span class="pl-tt">${esc(labelOf(tr).title || '제목 없음')} <span class="pl-art">${esc(tr.artist || '')}</span></span><span class="pl-dur">${fmtTime(tr.durationMs || 0)}</span></button>`).join('') : '<div class="pl-empty">수록곡이 없어요.</div>'}</div>
         <div class="case-pl-actions"><button class="mini-btn" id="case-pl-edit2" type="button">수록곡 추가·편집</button>
           <button class="mini-btn" id="case-pl-share2" type="button">테이프 파일 공유</button>
+          <button class="mini-btn" id="case-pl-save2" type="button">파일로 저장</button>
           <button class="mini-btn" id="case-pl-now" type="button">1번 곡부터 재생</button></div>`;
       $$('.pl-track-row', plBox).forEach(btn => btn.addEventListener('click', () => { jumpToPlaylistTrack(idx, Number(btn.dataset.sub)); renderCaseModal(); }));
       const openEdit = () => openPlaylistEditor(t.id);
       const doShare = () => exportPlaylistTape(idx);
+      const doSaveFile = () => savePlaylistTape(idx);
       const editBtn = $('#case-pl-edit2', plBox); if (editBtn) editBtn.addEventListener('click', openEdit);
       const shareBtn = $('#case-pl-share2', plBox); if (shareBtn) shareBtn.addEventListener('click', doShare);
+      const saveFileBtn = $('#case-pl-save2', plBox); if (saveFileBtn) saveFileBtn.addEventListener('click', doSaveFile);
       const nowBtn = $('#case-pl-now', plBox); if (nowBtn) nowBtn.addEventListener('click', () => jumpToPlaylistTrack(idx, 0));
     } else {
       plBox.hidden = true; plBox.innerHTML = '';
@@ -2843,6 +2859,7 @@
     $('#pl-memo').value = pl ? (pl.memo || '') : '';
     $('#pl-save').textContent = pl ? '테이프 저장' : '테이프 만들기';
     $('#pl-delete').hidden = !pl;
+    const plSaveFileBtn = $('#pl-savefile'); if (plSaveFileBtn) plSaveFileBtn.hidden = !pl;
     if (!modalEl.hidden) closeCase();
     if (state.settingsOpen) closeSettings();
     plEditorEl.hidden = false;
@@ -3056,6 +3073,27 @@
     const a = document.createElement('a'); a.href = url; a.download = fname; document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => { try { URL.revokeObjectURL(url); } catch (e) {} }, 4000);
     toast('테이프 파일을 내려받았어요 · ' + fname);
+  }
+  // 플레이리스트 테이프를 공유 시트 없이 .tapediary 파일로 바로 저장한다.
+  // 네이티브: 다운로드 폴더에 MediaStore로 저장(Android 10+) / 파일 저장 창 폴백 → onTapeSaved 콜백
+  // 웹: <a download>로 즉시 내려받기
+  async function savePlaylistTape(itemIdx) {
+    const item = state.tracks[itemIdx]; if (!item || item.kind !== 'playlist') return;
+    toast('테이프 파일을 만드는 중이에요…');
+    let bundle;
+    try { bundle = await buildTapeBundleFromPlaylist(item); } catch (e) { toast('테이프 파일을 만들지 못했어요'); return; }
+    const fname = (String(bundle.title || 'mixtape').replace(/[\\/:*?"<>|]/g, '_') || 'mixtape') + '.tapediary';
+    const json = JSON.stringify(bundle);
+    if (state.native && nativePlayer && typeof nativePlayer.saveTape === 'function') {
+      try { nativePlayer.saveTape(json); return; } catch (e) { toast('테이프 파일을 저장하지 못했어요'); return; }
+    }
+    try {
+      const blob = new Blob([json], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a'); a.href = url; a.download = fname; document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => { try { URL.revokeObjectURL(url); } catch (e) {} }, 4000);
+      toast('테이프 파일을 내려받았어요 · ' + fname);
+    } catch (e) { toast('테이프 파일을 저장하지 못했어요'); }
   }
   function parseTapeBundle(obj) {
     if (!obj || typeof obj !== 'object') throw new Error('bad');
@@ -3458,6 +3496,17 @@
       $('#pl-cancel').addEventListener('click', closePlaylistEditor);
       plEditorEl.addEventListener('click', e => { if (e.target && e.target.dataset && e.target.dataset.closePl) closePlaylistEditor(); });
       $('#pl-save').addEventListener('click', () => { sfx.unlock(); sfx.click(0.8); savePlaylistFromEditor(); });
+      const plSaveFile = $('#pl-savefile');
+      if (plSaveFile) plSaveFile.addEventListener('click', () => {
+        if (!state.plEditId) return;
+        const id = state.plEditId;
+        sfx.unlock(); sfx.click(0.6);
+        // 편집 중인 내용을 먼저 저장하고, 그 테이프를 파일로 저장한다
+        savePlaylistFromEditor();
+        if (!plEditorEl.hidden) return; // 수록곡이 없어 저장되지 않은 경우
+        const idx = state.tracks.findIndex(t => t.kind === 'playlist' && t.id === id);
+        if (idx >= 0) savePlaylistTape(idx);
+      });
       $('#pl-delete').addEventListener('click', () => {
         if (!state.plEditId) return;
         const id = state.plEditId; sfx.unlock(); sfx.click(0.5);
@@ -4140,7 +4189,7 @@
     applyNativeTracks, importAudioFiles, buildUserTrack, readAudioTags, parseId3v2, fixMojibakeStr, parseLrc,
     getLyricsInfo, saveLyricsFor, updateLyricsUI: renderCaseLyrics,
     openPlaylistEditor, closePlaylistEditor, renderPlaylistEditor, savePlaylistFromEditor, deletePlaylistById,
-    jumpToPlaylistTrack, importTapeData, importTapeFile, exportPlaylistTape, buildTapeBundleFromPlaylist,
+    jumpToPlaylistTrack, importTapeData, importTapeFile, exportPlaylistTape, savePlaylistTape, buildTapeBundleFromPlaylist,
     addImportedPlaylist, setSleepTimer, updateSleepUI, syncHiss, applyVolume, updateSettingsUI,
     composeTracks, listOfItem, currentTrack, currentItem, refreshTrackLabel, toast,
     applyTheme, toggleTheme, getStoredTheme

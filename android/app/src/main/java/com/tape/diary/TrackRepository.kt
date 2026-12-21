@@ -1,12 +1,14 @@
 package com.tape.diary
 
 import android.content.ContentUris
+import android.content.ContentValues
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.os.Build
+import android.os.Environment
 import android.provider.MediaStore
 import android.util.Base64
 import android.util.LruCache
@@ -759,6 +761,71 @@ object TrackRepository {
             out.put("tracks", outTracks)
             val safe = (spec.optString("title", "mixtape").ifBlank { "mixtape" }).replace(Regex("[\\\\/:*?\"<>|]"), "_")
             safe to out.toString()
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    /**
+     * .tapediary JSON을 기기의 다운로드(Downloads) 폴더에 저장한다(Android 10 / API 29 이상).
+     * 같은 이름의 파일이 있으면 덮어쓰지 않고 "제목 (1).tapediary"처럼 빈 이름을 골라 저장하며,
+     * 실제로 저장된 표시 파일명을 돌려준다. 저장하지 못하면 null.
+     */
+    fun saveTapeToDownloads(context: Context, fileName: String, json: String): String? {
+        if (Build.VERSION.SDK_INT < 29) return null
+        return try {
+            val resolver = context.contentResolver
+            val collection = MediaStore.Downloads.EXTERNAL_CONTENT_URI
+            val relPath = Environment.DIRECTORY_DOWNLOADS + "/"
+            val base = fileName.removeSuffix(".tapediary").ifBlank { "mixtape" }
+            val existing = HashSet<String>()
+            try {
+                resolver.query(
+                    collection,
+                    arrayOf(MediaStore.Downloads.DISPLAY_NAME),
+                    MediaStore.Downloads.RELATIVE_PATH + " = ?",
+                    arrayOf(relPath),
+                    null
+                )?.use { c ->
+                    while (c.moveToNext()) {
+                        c.getString(0)?.let { existing.add(it.lowercase()) }
+                    }
+                }
+            } catch (_: Exception) {
+            }
+            var candidate = "$base.tapediary"
+            var n = 1
+            while (existing.contains(candidate.lowercase())) {
+                candidate = "$base ($n).tapediary"
+                n++
+            }
+            val values = ContentValues().apply {
+                put(MediaStore.Downloads.DISPLAY_NAME, candidate)
+                put(MediaStore.Downloads.MIME_TYPE, "application/octet-stream")
+                put(MediaStore.Downloads.RELATIVE_PATH, relPath)
+                put(MediaStore.Downloads.IS_PENDING, 1)
+            }
+            val uri = resolver.insert(collection, values) ?: return null
+            try {
+                val os = resolver.openOutputStream(uri) ?: throw IllegalStateException("no stream")
+                os.use {
+                    it.write(json.toByteArray(Charsets.UTF_8))
+                    it.flush()
+                }
+                resolver.update(uri, ContentValues().apply { put(MediaStore.Downloads.IS_PENDING, 0) }, null, null)
+                // MediaStore가 이름을 바꿨을 수 있어 실제 표시 이름을 다시 읽는다
+                var actual = candidate
+                try {
+                    resolver.query(uri, arrayOf(MediaStore.Downloads.DISPLAY_NAME), null, null, null)?.use { c ->
+                        if (c.moveToFirst()) c.getString(0)?.let { if (it.isNotBlank()) actual = it }
+                    }
+                } catch (_: Exception) {
+                }
+                actual
+            } catch (_: Exception) {
+                try { resolver.delete(uri, null, null) } catch (_: Exception) {}
+                null
+            }
         } catch (_: Exception) {
             null
         }

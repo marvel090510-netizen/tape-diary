@@ -45,4 +45,9 @@ object JsBridge {
     fun sendExternalTape(resultJson: String) {
         send("window.TapeNative && window.TapeNative.onExternalTape(${quote(resultJson)})")
     }
+
+    /** .tapediary 파일 저장 결과({ok, fileName, location} 또는 {ok:false, cancelled/error}) */
+    fun sendTapeSaved(resultJson: String) {
+        send("window.TapeNative && window.TapeNative.onTapeSaved(${quote(resultJson)})")
+    }
 }

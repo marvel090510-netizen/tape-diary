@@ -2,11 +2,13 @@ package com.tape.diary
 
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.webkit.JavascriptInterface
 import androidx.core.content.FileProvider
 import org.json.JSONArray
+import org.json.JSONObject
 import java.io.File
 
 /**
@@ -184,6 +186,50 @@ class NativeBridge(private val activity: MainActivity) {
             }
         }.start()
     }
+
+    /**
+     * .tapediary 번들을 기기의 다운로드(Downloads) 폴더에 파일로 바로 저장한다.
+     * - Android 10(API 29) 이상: MediaStore.Downloads에 저장(같은 이름이 있으면 "제목 (1)"처럼 새 이름)
+     * - Android 9 이하이거나 MediaStore 저장 실패: ACTION_CREATE_DOCUMENT 시스템 파일 저장 창으로 폴백
+     * 결과는 window.TapeNative.onTapeSaved(json)으로 알린다.
+     */
+    @JavascriptInterface
+    fun saveTape(specJson: String) {
+        Thread {
+            val built = try { TrackRepository.buildTapeBundleJson(activity.applicationContext, specJson) } catch (_: Exception) { null }
+            if (built == null) {
+                JsBridge.sendTapeSaved(tapeSavedResult(ok = false, error = "BUILD_FAILED"))
+                return@Thread
+            }
+            val (name, json) = built
+            val fname = if (name.endsWith(".tapediary")) name else "$name.tapediary"
+            val savedName = if (Build.VERSION.SDK_INT >= 29) {
+                try { TrackRepository.saveTapeToDownloads(activity.applicationContext, fname, json) } catch (_: Exception) { null }
+            } else null
+            if (savedName != null) {
+                JsBridge.sendTapeSaved(tapeSavedResult(ok = true, fileName = savedName, location = "downloads"))
+                return@Thread
+            }
+            // Android 9 이하이거나 MediaStore.Downloads 저장 실패 → 사용자가 폴더를 고르는 시스템 저장 창
+            onUi { activity.startSaveTapeDocument(fname, json) }
+        }.start()
+    }
+
+    private fun tapeSavedResult(
+        ok: Boolean,
+        fileName: String? = null,
+        location: String? = null,
+        cancelled: Boolean = false,
+        error: String? = null
+    ): String = try {
+        JSONObject().apply {
+            put("ok", ok)
+            if (fileName != null) put("fileName", fileName)
+            if (location != null) put("location", location)
+            if (cancelled) put("cancelled", true)
+            if (error != null) put("error", error)
+        }.toString()
+    } catch (_: Exception) { "{\"ok\":false}" }
 
     /** POWER OFF → 재생·서비스 정리 후 앱 종료 */
     @JavascriptInterface
