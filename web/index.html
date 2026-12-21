@@ -55,16 +55,8 @@
 <div id="app">
   <div id="stage">
 
-    <!-- ───────────── 최상단 바: 응답하라 1972 · 곡 이동 · 설정 · POWER ───────────── -->
+    <!-- ───────────── 최상단 바: 응답하라 1972 · 설정 · POWER ───────────── -->
     <header class="topbar">
-      <div class="top-actions" role="group" aria-label="이전 곡 · 다음 곡">
-        <button class="chrome-btn" id="nav-prev" type="button" aria-label="이전 곡">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 5.5 8 12l6.5 6.5" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/></svg>
-        </button>
-        <button class="chrome-btn" id="nav-next" type="button" aria-label="다음 곡">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 5.5 16 12l-6.5 6.5" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/></svg>
-        </button>
-      </div>
       <h1 class="brand-title">응답하라 1972</h1>
       <button class="mini-gear top-gear" id="btn-settings" type="button" aria-label="설정">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8.6a3.4 3.4 0 1 0 0 6.8 3.4 3.4 0 0 0 0-6.8Zm8.3 3.4a8.2 8.2 0 0 0-.14-1.5l2-1.56-1.9-3.3-2.36.95a8.1 8.1 0 0 0-2.6-1.5L14.9 2.2h-3.8l-.4 2.49a8.1 8.1 0 0 0-2.6 1.5l-2.36-.95-1.9 3.3 2 1.56a8.3 8.3 0 0 0 0 3l-2 1.56 1.9 3.3 2.36-.95a8.1 8.1 0 0 0 2.6 1.5l.4 2.49h3.8l.4-2.49a8.1 8.1 0 0 0 2.6-1.5l2.36.95 1.9-3.3-2-1.56c.09-.5.14-1 .14-1.5Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>
@@ -391,6 +383,15 @@
             <label class="case-field case-field--date"><span>날짜</span><input id="pl-date" type="text" maxlength="14" autocomplete="off" placeholder="2026.12.21"></label>
           </div>
           <label class="case-field"><span>한 줄 메모</span><input id="pl-memo" type="text" maxlength="30" autocomplete="off" placeholder="예: 출퇴근길 모음"></label>
+          <div class="case-cap">배경 사진</div>
+          <div class="pl-cover-row">
+            <div class="pl-cover-preview" id="pl-cover-preview" hidden><img id="pl-cover-preview-img" alt="믹스테이프 배경 미리보기"></div>
+            <div class="pl-cover-btns">
+              <button class="mini-btn" id="pl-cover-pick" type="button">배경 사진 선택</button>
+              <button class="mini-btn" id="pl-cover-clear" type="button" hidden>사진 지우기</button>
+            </div>
+            <input id="pl-cover-input" type="file" accept="image/*" hidden>
+          </div>
           <div class="case-cap">테이프 색</div>
           <div class="case-opts" id="pl-colors"></div>
           <div class="case-cap">라벨 스타일</div>

@@ -149,7 +149,8 @@
     plEditId: null,
     plSel: [],
     plColor: 'lavender',
-    plStyle: 'classic'
+    plStyle: 'classic',
+    plCover: null
   };
 
   // 저장된 설정 · 가사 · 플레이리스트 불러오기
@@ -161,7 +162,7 @@
   function saveLyricsStore() { try { localStorage.setItem(LYRICS_KEY, JSON.stringify(state.lyrics)); } catch (e) {} }
   function savePlaylists() {
     try {
-      const clean = state.playlists.map(p => ({ id: p.id, title: p.title, artist: p.artist || '믹스테이프', trackIds: p.trackIds || [], color: p.color || null, caseStyle: p.caseStyle || 'clear', labelStyle: p.labelStyle || 'classic', memo: p.memo || '', date: p.date || '', seed: p.seed || 3.3, spine: p.spine, spineInk: p.spineInk }));
+      const clean = state.playlists.map(p => ({ id: p.id, title: p.title, artist: p.artist || '믹스테이프', trackIds: p.trackIds || [], color: p.color || null, caseStyle: p.caseStyle || 'clear', labelStyle: p.labelStyle || 'classic', memo: p.memo || '', date: p.date || '', seed: p.seed || 3.3, spine: p.spine, spineInk: p.spineInk, coverUrl: p.coverUrl || null }));
       localStorage.setItem(PLAYLIST_KEY, JSON.stringify(clean));
     } catch (e) {}
   }
@@ -169,6 +170,7 @@
   // ──────────────────────────── 네이티브 브리지 (계약 유지) ────────────────────────────
   const nativePlayer = (typeof window.NativePlayer !== 'undefined' && window.NativePlayer) ? window.NativePlayer : null;
   state.native = !!nativePlayer;
+  try { document.documentElement.classList.toggle('native-app', state.native); } catch (e) {}
 
   window.TapeNative = {
     onTracks(json) { try { applyNativeTracks(JSON.parse(json)); } catch (e) { console.warn('tracks parse', e); } },
@@ -202,9 +204,57 @@
   // ──────────────────────────── Web Audio 합성 기계음 ────────────────────────────
   const sfx = (function () {
     let ctx = null, master = null, motor = null, wind = null;
+    let nativePlayback = false;
+    let idleSuspendTimer = 0;
+    let resumePending = false;
 
-    function ensure() {
-      if (ctx) return ctx;
+    function hasContinuous() { return !!(hiss || motor || wind); }
+    function clearIdleSuspend() {
+      if (idleSuspendTimer) { clearTimeout(idleSuspendTimer); idleSuspendTimer = 0; }
+    }
+    function resumeCtx(c) {
+      if (!c || c.state !== 'suspended' || resumePending) return;
+      resumePending = true;
+      try {
+        const p = c.resume();
+        const done = () => { resumePending = false; };
+        if (p && p.then) p.then(done, done); else done();
+      } catch (e) { resumePending = false; }
+    }
+    function suspendIfIdle() {
+      if (!state.native || hasContinuous()) return;
+      const c = ctx; if (!c) return;
+      // state가 아직 'suspended'로 보여도 직전 resume()이 비동기로 끝나는 중일 수 있어
+      // 상태와 무관하게 suspend()를 걸어 둔다.
+      resumePending = false;
+      try {
+        const p = c.suspend();
+        if (p && p.catch) p.catch(() => {});
+      } catch (e) {}
+    }
+    function scheduleIdleSuspend(delay) {
+      if (!state.native) return;
+      clearIdleSuspend();
+      const ms = delay == null ? 900 : delay;
+      idleSuspendTimer = setTimeout(() => {
+        idleSuspendTimer = 0;
+        if (!hasContinuous()) suspendIfIdle();
+      }, ms);
+    }
+
+    // 안드로이드 앱에서는 ExoPlayer가 실제 음악을 재생한다.
+    // 재생 중 WebView AudioContext가 모터·노이즈·클릭을 울리면 오디오 포커스와
+    // 블루투스 A2DP 출력을 건드려 음질·끊김에 영향을 주므로, 재생 중에는
+    // 히스를 켠 경우를 빼고 Web Audio를 깨우지 않고 즉시 suspend 상태로 둔다.
+    function ensure(force) {
+      if (state.native && nativePlayback && !force) return null;
+      if (ctx) {
+        if (state.native && !nativePlayback) {
+          resumeCtx(ctx);
+          if (!hiss) scheduleIdleSuspend();
+        }
+        return ctx;
+      }
       try { if (navigator.userActivation && !navigator.userActivation.hasBeenActive) return null; } catch (e) {}
       const AC = window.AudioContext || window.webkitAudioContext;
       if (!AC) return null;
@@ -212,9 +262,39 @@
         ctx = new AC();
         master = ctx.createGain(); master.gain.value = 0.85; master.connect(ctx.destination);
       } catch (e) { ctx = null; master = null; }
+      if (ctx && state.native && !nativePlayback) scheduleIdleSuspend();
       return ctx;
     }
-    function unlock() { const c = ensure(); if (c && c.state === 'suspended') { c.resume().catch(() => {}); } }
+    function unlock() {
+      if (state.native && nativePlayback) return;
+      const c = ensure(); resumeCtx(c);
+      if (state.native && c) scheduleIdleSuspend();
+    }
+    function setNativePlayback(on) {
+      on = !!on;
+      if (!state.native) { nativePlayback = false; return; }
+      if (nativePlayback === on) return;
+      nativePlayback = on;
+      if (on) {
+        // ExoPlayer 재생 시작: WebView 쪽 연속 발진기·노이즈를 즉시 내린다
+        if (wind) {
+          const w = wind; wind = null; clearInterval(w.tickTimer);
+          try { w.o.stop(); w.lfo.stop(); w.hiss.stop(); } catch (e) {}
+        }
+        if (motor) {
+          const m = motor; motor = null;
+          try { m.o.stop(); m.lfo.stop(); m.hiss.stop(); } catch (e) {}
+        }
+        clearIdleSuspend();
+        if (!hiss) {
+          suspendIfIdle();
+          // 같은 탭에서 막 시작된 resume()이 뒤늦게 풀리는 경우까지 한 번 더 막는다
+          setTimeout(() => { if (nativePlayback && !hasContinuous()) suspendIfIdle(); }, 70);
+        }
+      } else {
+        scheduleIdleSuspend(900);
+      }
+    }
     function env(g, t0, a, peak, d, end) {
       try {
         g.gain.cancelScheduledValues(t0);
@@ -280,7 +360,14 @@
     let hiss = null;
     function setHiss(on, vol) {
       vol = vol == null ? 1 : vol;
-      const c = ensure(); if (!c) return;
+      // 설정의 테이프 히스가 꺼져 있으면 어떤 경우에도 히스 노이즈를 켜지 않는다
+      if (on && !state.settings.hiss) on = false;
+      if (!on && !hiss) {
+        if (state.native) scheduleIdleSuspend(nativePlayback ? 80 : 400);
+        return;
+      }
+      const c = ensure(true); if (!c) return;
+      if (on) { resumeCtx(c); clearIdleSuspend(); }
       if (on && !hiss) {
         try {
           const t = c.currentTime;
@@ -322,8 +409,15 @@
         try {
           const t = c.currentTime;
           h.g.gain.cancelScheduledValues(t); h.g.gain.setValueAtTime(Math.max(0.0002, h.g.gain.value), t); h.g.gain.exponentialRampToValueAtTime(0.0001, t + 0.22);
-          setTimeout(() => { try { h.src.stop(); h.hum.stop(); h.lfo.stop(); } catch (e) {} }, 420);
+          setTimeout(() => {
+            try { h.src.stop(); h.hum.stop(); h.lfo.stop(); } catch (e) {}
+            if (state.native) {
+              if (nativePlayback) suspendIfIdle(); else scheduleIdleSuspend(700);
+            }
+          }, 430);
         } catch (e) {}
+      } else if (!on && state.native) {
+        scheduleIdleSuspend(nativePlayback ? 80 : 700);
       }
     }
     function isHissOn() { return !!hiss; }
@@ -391,36 +485,13 @@
       } catch (e) {}
     }
     function setMotor(on) {
-      const c = ensure(); if (!c) return;
-      if (on && !motor) {
-        try {
-          const o = c.createOscillator(); o.type = 'sawtooth'; o.frequency.value = 57;
-          const f = c.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 230;
-          const g = c.createGain(); const t = c.currentTime;
-          g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.018, t + 0.18);
-          o.connect(f); f.connect(g); g.connect(master); o.start();
-          const lfo = c.createOscillator(); lfo.frequency.value = 6.2;
-          const lg = c.createGain(); lg.gain.value = 1.5;
-          lfo.connect(lg); lg.connect(o.frequency); lfo.start();
-          const hiss = c.createBufferSource(); hiss.buffer = noiseBuf(c, 0.6); hiss.loop = true;
-          const hf = c.createBiquadFilter(); hf.type = 'highpass'; hf.frequency.value = 5200;
-          const hg = c.createGain(); hg.gain.setValueAtTime(0.0001, t); hg.gain.exponentialRampToValueAtTime(0.007, t + 0.22);
-          hiss.connect(hf); hf.connect(hg); hg.connect(master); hiss.start();
-          motor = { o, g, lfo, lg, hiss, hg };
-        } catch (e) {}
-      } else if (!on && motor) {
-        const m = motor; motor = null;
-        try {
-          const t = c.currentTime;
-          m.g.gain.cancelScheduledValues(t); m.g.gain.setValueAtTime(Math.max(0.0001, m.g.gain.value), t);
-          m.g.gain.exponentialRampToValueAtTime(0.0001, t + 0.16);
-          m.hg.gain.cancelScheduledValues(t); m.hg.gain.setValueAtTime(Math.max(0.0001, m.hg.gain.value), t);
-          m.hg.gain.exponentialRampToValueAtTime(0.0001, t + 0.12);
-        } catch (e) {}
-        setTimeout(() => { try { m.o.stop(); m.lfo.stop(); m.hiss.stop(); } catch (e) {} }, 280);
-      }
+      // 카세트 모터 합성음(웅—)은 사용하지 않는다. 네이티브·웹 모두 완전 무음.
+      // (설정과 무관하게 재생 중 모터 발진기/LFO/노이즈가 절대 켜지지 않는다)
+      return;
     }
     function windStart(dir) {
+      // 테이프 히스 설정이 꺼져 있으면 감기/빨리감기 중에도 연속 발진·노이즈를 만들지 않는다
+      if (!state.settings.hiss) return;
       const c = ensure(); if (!c) return;
       windStop(true);
       try {
@@ -458,6 +529,7 @@
       } catch (e) {}
       setTimeout(() => { try { w.o.stop(); w.lfo.stop(); w.hiss.stop(); } catch (e) {} }, 150);
       if (!silent) click(0.75);
+      if (state.native) scheduleIdleSuspend(700);
     }
     function caseOpen() {
       const c = ensure(); if (!c) return;
@@ -486,7 +558,7 @@
         o.connect(g); g.connect(master); o.start(t); o.stop(t + 0.13);
       } catch (e) {}
     }
-    return { unlock, click, clunk, eject, doorOpen, doorClose, paperSlide, setMotor, windStart, windStop, caseOpen, caseClose, setHiss, isHissOn, get ctx() { return ensure(); } };
+    return { unlock, click, clunk, eject, doorOpen, doorClose, paperSlide, setMotor, windStart, windStop, caseOpen, caseClose, setHiss, isHissOn, setNativePlayback, suspendIfIdle, get ctx() { return ensure(); }, get ctxState() { return ctx ? ctx.state : 'none'; } };
   })();
 
   // ──────────────────────────── 실제 음원 재생 엔진 (Audio 1개 재사용 + AnalyserNode) ────────────────────────────
@@ -1874,6 +1946,8 @@
   function syncHiss() {
     const dk = state.deck;
     const want = !!(state.settings.hiss && state.power && dk.loaded && dk.status === 'playing');
+    // 히스 설정이 꺼져 있으면 어떤 연속 발진·노이즈도 남기지 않는다
+    if (!state.settings.hiss && windCtx) { try { sfx.windStop(true); } catch (e) {} }
     try {
       if (want) sfx.setHiss(true, Math.max(0.02, state.sleep.vol == null ? 1 : state.sleep.vol));
       else if (sfx.isHissOn()) sfx.setHiss(false);
@@ -1940,6 +2014,7 @@
     if (!playable) { dk.status = 'stopped'; sfx.setMotor(false); updateButtons(); syncHiss(); return; }
     if (opts.reset) { dk.position = 0; dk.angleL = 0; dk.angleR = 0; }
     if (playable.url) {
+      sfx.setNativePlayback(false);
       audioEngine.connect();
       audioEngine.setVolume(state.sleep.vol == null ? 1 : state.sleep.vol);
       const p = audioEngine.playTrack(playable, opts.reset ? 0 : dk.position / 1000);
@@ -1947,6 +2022,7 @@
       dk.status = 'playing'; dk.nativeStarted = null;
       sfx.setMotor(true);
     } else if (playable.native && nativePlayer) {
+      sfx.setNativePlayback(true);
       try {
         if (typeof nativePlayer.setPlaybackOptions === 'function') nativePlayer.setPlaybackOptions(!!state.settings.shuffle, !!state.settings.repeatOne);
         if (item && item.kind === 'playlist') {
@@ -1966,6 +2042,7 @@
       dk.status = 'playing';
       sfx.setMotor(true);
     } else {
+      sfx.setNativePlayback(false);
       dk.status = 'playing';
       sfx.setMotor(true);
     }
@@ -1988,6 +2065,7 @@
     if (cur && cur.url) audioEngine.pause();
     else if (cur && cur.native && nativePlayer) { try { nativePlayer.pause(); } catch (e) {} }
     dk.status = 'paused';
+    sfx.setNativePlayback(false);
     sfx.setMotor(false);
     syncHiss();
     updateButtons();
@@ -2001,6 +2079,7 @@
     if (cur && cur.url) { audioEngine.setRate(1); audioEngine.stop(); }
     if (cur && cur.native && nativePlayer && dk.nativeStarted) { try { nativePlayer.stop(); } catch (e) {} dk.nativeStarted = null; }
     dk.status = 'stopped'; dk.position = 0; dk.angleL = 0; dk.angleR = 0;
+    sfx.setNativePlayback(false);
     sfx.setMotor(false);
     syncHiss();
     if (dk.els) {
@@ -2014,6 +2093,7 @@
     const dk = state.deck;
     if (dk.status === 'ended') return;
     dk.status = 'ended';
+    sfx.setNativePlayback(false);
     sfx.setMotor(false);
     sfx.click(0.9);
     syncHiss();
@@ -2092,6 +2172,7 @@
       }
     } else if (cur && cur.native) {
       windCtx.pausedForWind = true;
+      sfx.setNativePlayback(false);
       if (nativePlayer) { try { nativePlayer.pause(); } catch (e) {} }
     }
     dk.status = dir;
@@ -2131,10 +2212,11 @@
     const dur = dk.duration || 0;
     const quick = elapsed < 190;
     if (quick) dk.position = clamp(w.p0 + (w.dir === 'ff' ? 5000 : -5000), 0, dur || w.p0);
+    const canResume = (w.prev === 'playing') && (dur === 0 || dk.position < dur - 6) && state.power;
+    if (cur && cur.native) sfx.setNativePlayback(canResume);
     windCtx = null;
     sfx.windStop();
-    if (quick) sfx.click(0.6);
-    const canResume = (w.prev === 'playing') && (dur === 0 || dk.position < dur - 6) && state.power;
+    if (quick && !(cur && cur.native && canResume)) sfx.click(0.6);
     if (cur && cur.url) {
       audioEngine.setRate(1);
       audioEngine.seek(dk.position / 1000);
@@ -2754,6 +2836,7 @@
     state.plSel = pl ? (pl.trackIds || []).filter(tid => baseById(tid)).slice() : [];
     state.plColor = (pl && pl.color && PALETTE[pl.color]) ? pl.color : 'lavender';
     state.plStyle = (pl && LABEL_STYLES[pl.labelStyle]) ? pl.labelStyle : 'classic';
+    state.plCover = (pl && pl.coverUrl) ? String(pl.coverUrl) : null;
     $('#pl-title').textContent = pl ? '믹스테이프 편집' : '믹스테이프 만들기';
     $('#pl-name').value = pl ? pl.title : '';
     $('#pl-date').value = pl ? (pl.date || '') : '';
@@ -2768,10 +2851,54 @@
   }
   function closePlaylistEditor() {
     if (plEditorEl.hidden) return;
-    plEditorEl.hidden = true; state.plEditId = null;
+    plEditorEl.hidden = true; state.plEditId = null; state.plCover = null;
     sfx.unlock(); sfx.click(0.35);
   }
+
+  // 선택한 사진을 최대 720px·JPEG 0.84 data URL로 줄여 플레이리스트 coverUrl에 쓸 수 있게 한다
+  function fileToPlaylistCover(file) {
+    return new Promise((resolve, reject) => {
+      if (!file || !(/^image\//i.test(file.type || '') || /\.(png|jpe?g|webp|gif|bmp)$/i.test(file.name || ''))) {
+        reject(new Error('not_image')); return;
+      }
+      let url = '';
+      try { url = URL.createObjectURL(file); } catch (e) { reject(e); return; }
+      const img = new Image();
+      const cleanup = () => { try { URL.revokeObjectURL(url); } catch (e) {} };
+      img.onload = () => {
+        try {
+          const maxPx = 720;
+          const nw = img.naturalWidth || img.width, nh = img.naturalHeight || img.height;
+          if (!nw || !nh) throw new Error('empty_image');
+          const scale = Math.min(1, maxPx / Math.max(nw, nh));
+          const w = Math.max(1, Math.round(nw * scale)), h = Math.max(1, Math.round(nh * scale));
+          const cv = document.createElement('canvas');
+          cv.width = w; cv.height = h;
+          const cx = cv.getContext('2d');
+          if (!cx) throw new Error('no_canvas');
+          cx.fillStyle = '#16181d'; cx.fillRect(0, 0, w, h);
+          try { cx.imageSmoothingEnabled = true; cx.imageSmoothingQuality = 'high'; } catch (e) {}
+          cx.drawImage(img, 0, 0, w, h);
+          resolve(cv.toDataURL('image/jpeg', 0.84));
+        } catch (e) { reject(e); }
+        finally { cleanup(); }
+      };
+      img.onerror = () => { cleanup(); reject(new Error('image_load')); };
+      img.src = url;
+    });
+  }
   function renderPlaylistEditor() {
+    const coverPrev = $('#pl-cover-preview'), coverImg = $('#pl-cover-preview-img'), coverClear = $('#pl-cover-clear');
+    const hasCover = !!state.plCover;
+    if (coverPrev && coverImg) {
+      coverPrev.hidden = !hasCover;
+      if (hasCover) {
+        if (coverImg.getAttribute('src') !== state.plCover) coverImg.src = state.plCover;
+      } else {
+        coverImg.removeAttribute('src');
+      }
+    }
+    if (coverClear) coverClear.hidden = !hasCover;
     const cw = $('#pl-colors');
     if (cw) {
       cw.innerHTML = PALETTE_KEYS.map(k => `<button class="style-chip${state.plColor === k ? ' is-sel' : ''}" type="button" data-key="${k}"><i style="background:linear-gradient(135deg, ${PALETTE[k].spine}, ${PALETTE[k].band})"></i><span>${esc(PALETTE[k].name)}</span></button>`).join('');
@@ -2827,6 +2954,7 @@
     pl.title = title; pl.artist = '믹스테이프'; pl.trackIds = state.plSel.slice();
     pl.color = state.plColor; pl.labelStyle = state.plStyle; pl.memo = memo; pl.date = date;
     pl.spine = pal.spine; pl.spineInk = pal.spineInk;
+    if (state.plCover) pl.coverUrl = state.plCover; else delete pl.coverUrl;
     savePlaylists();
     const changedId = pl.id;
     const dk = state.deck; const loadedItem = dk.loaded ? state.tracks[dk.idx] : null;
@@ -2894,7 +3022,18 @@
       if (t.url && String(t.url).startsWith('blob:')) { try { const r = await fetch(t.url); const b = await r.blob(); entry.audio = { mime: b.type || guessMimeFromName(entry.fileName), data: await blobToB64(b) }; } catch (e) {} }
       tracks.push(entry);
     }
-    return { format: 'tapediary.mixtape', version: 1, title: lab.title, memo: lab.memo || '', date: lab.date || '', color: lab.color || '', caseStyle: lab.caseStyle, labelStyle: lab.labelStyle, seed: item.seed || 3.3, spine: item.spine, spineInk: item.spineInk, tracks };
+    const bundle = { format: 'tapediary.mixtape', version: 1, title: lab.title, memo: lab.memo || '', date: lab.date || '', color: lab.color || '', caseStyle: lab.caseStyle, labelStyle: lab.labelStyle, seed: item.seed || 3.3, spine: item.spine, spineInk: item.spineInk, tracks };
+    // 믹스테이프 대표 배경 사진도 번들에 넣어 공유/백업 때 그대로 따라가게 한다
+    if (item.coverUrl) {
+      const cu = String(item.coverUrl);
+      if (cu.startsWith('data:')) {
+        const d = dataUrlParts(cu);
+        if (d) bundle.cover = { mime: d.mime, data: d.data };
+      } else if (cu.startsWith('blob:')) {
+        try { const r = await fetch(cu); const b = await r.blob(); bundle.cover = { mime: b.type || 'image/jpeg', data: await blobToB64(b) }; } catch (e) {}
+      }
+    }
+    return bundle;
   }
   async function exportPlaylistTape(itemIdx) {
     const item = state.tracks[itemIdx]; if (!item || item.kind !== 'playlist') return;
@@ -2958,7 +3097,9 @@
     }
     saveLyricsStore();
     const plId = opts.storeId || ('pl-imp-' + Date.now().toString(36) + '-' + Math.floor(Math.random() * 900 + 100));
-    const pl = { id: plId, title: bundle.title || '공유받은 믹스테이프', artist: '믹스테이프', trackIds: ids, color: (bundle.color && PALETTE[bundle.color]) ? bundle.color : 'lavender', caseStyle: (bundle.caseStyle && CASE_STYLES[bundle.caseStyle]) ? bundle.caseStyle : 'clear', labelStyle: (bundle.labelStyle && LABEL_STYLES[bundle.labelStyle]) ? bundle.labelStyle : 'classic', memo: bundle.memo || '', date: bundle.date || '', seed: bundle.seed || 3.3, spine: bundle.spine || PALETTE.lavender.spine, spineInk: bundle.spineInk || PALETTE.lavender.spineInk, imported: true };
+    let plCoverUrl = null;
+    if (bundle.cover && bundle.cover.data) plCoverUrl = 'data:' + (bundle.cover.mime || 'image/jpeg') + ';base64,' + bundle.cover.data;
+    const pl = { id: plId, title: bundle.title || '공유받은 믹스테이프', artist: '믹스테이프', trackIds: ids, color: (bundle.color && PALETTE[bundle.color]) ? bundle.color : 'lavender', caseStyle: (bundle.caseStyle && CASE_STYLES[bundle.caseStyle]) ? bundle.caseStyle : 'clear', labelStyle: (bundle.labelStyle && LABEL_STYLES[bundle.labelStyle]) ? bundle.labelStyle : 'classic', memo: bundle.memo || '', date: bundle.date || '', seed: bundle.seed || 3.3, spine: bundle.spine || PALETTE.lavender.spine, spineInk: bundle.spineInk || PALETTE.lavender.spineInk, coverUrl: plCoverUrl, imported: true };
     addImportedPlaylist(pl, opts);
     if (!opts.fromStore) { try { idbPutTape(pl.id, bundle); } catch (e) {} }
   }
@@ -3061,6 +3202,7 @@
       if (state.deck.status === 'playing') pausePlayback();
       if (state.deck.status === 'ff' || state.deck.status === 'rw') { state.deck.status = 'paused'; updateButtons(); }
       try { sfx.setHiss(false); } catch (e) {}
+      sfx.setNativePlayback(false);
       if (state.native && nativePlayer) {
         // 짧은 전원 꺼짐 잔상(LED·VFD 0.2초) 뒤 앱 종료
         powerExitTimer = setTimeout(() => {
@@ -3321,6 +3463,30 @@
         const id = state.plEditId; sfx.unlock(); sfx.click(0.5);
         deletePlaylistById(id);
       });
+      const coverPick = $('#pl-cover-pick'), coverInput = $('#pl-cover-input'), coverClear = $('#pl-cover-clear');
+      if (coverPick && coverInput) coverPick.addEventListener('click', () => {
+        sfx.unlock(); sfx.click(0.45);
+        try { coverInput.value = ''; coverInput.click(); } catch (e) {}
+      });
+      if (coverInput) coverInput.addEventListener('change', async e => {
+        const f = e.target.files && e.target.files[0];
+        if (!f) return;
+        toast('배경 사진을 준비하는 중이에요…');
+        try {
+          const data = await fileToPlaylistCover(f);
+          state.plCover = data;
+          renderPlaylistEditor();
+          toast('배경 사진을 적용했어요 · 저장을 누르면 반영돼요');
+        } catch (err) {
+          toast('사진을 불러올 수 없어요');
+        }
+        try { coverInput.value = ''; } catch (e) {}
+      });
+      if (coverClear) coverClear.addEventListener('click', () => {
+        state.plCover = null;
+        renderPlaylistEditor();
+        sfx.unlock(); sfx.click(0.4);
+      });
     }
 
     // 전송 버튼 5개
@@ -3376,7 +3542,15 @@
       if (audios.length) importAudioFiles(audios);
     });
     // 앱이 백그라운드/잠금에서 돌아오면 네이티브 상태와 동기화
-    document.addEventListener('visibilitychange', () => { if (!document.hidden) { syncFromNative(); if (state.native) startNativePolling(); } });
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) {
+        stopNativePolling();
+        if (state.native) sfx.suspendIfIdle();
+      } else {
+        syncFromNative();
+        if (state.native) startNativePolling();
+      }
+    });
     window.addEventListener('focus', () => syncFromNative());
 
     window.addEventListener('pagehide', () => {
@@ -3408,6 +3582,9 @@
     const meta = document.querySelector('meta[name="theme-color"]');
     if (meta) meta.setAttribute('content', t === 'metal' ? '#25282d' : '#eceef1');
     try { localStorage.setItem(THEME_KEY, t); } catch (e) {}
+    if (state.native && nativePlayer && typeof nativePlayer.setTheme === 'function') {
+      try { nativePlayer.setTheme(t); } catch (e) {}
+    }
     if (opts && opts.silent) return;
   }
   function toggleTheme(theme) {
@@ -3786,6 +3963,7 @@
     const dk = state.deck;
     if (windCtx) return;
     const s = String(o.status || '');
+    sfx.setNativePlayback(s === 'playing' || s === 'buffering');
     const tid = o.trackId ? String(o.trackId) : '';
     if (tid && dk.loaded) {
       const item = currentItem();
@@ -3825,10 +4003,13 @@
     updateButtons();
   }
   let nativeTimer = null;
+  function stopNativePolling() {
+    if (nativeTimer) { clearInterval(nativeTimer); nativeTimer = null; }
+  }
   function startNativePolling() {
-    if (nativeTimer) return;
+    if (nativeTimer || document.hidden) return;
     nativeTimer = setInterval(() => {
-      if (!state.native || !nativePlayer) return;
+      if (!state.native || !nativePlayer || document.hidden) return;
       const dk = state.deck;
       const cur = currentTrack();
       if (!dk.loaded || !cur || !cur.native) return;

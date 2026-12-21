@@ -21,18 +21,27 @@ class NativeBridge(private val activity: MainActivity) {
         if (Looper.myLooper() == Looper.getMainLooper()) block() else main.post(block)
     }
 
-    private fun withService(block: (PlaybackService) -> Unit) {
+    private fun withService(promoteToForeground: Boolean = false, block: (PlaybackService) -> Unit) {
         onUi {
             val svc = PlaybackService.instance
             if (svc != null) {
                 block(svc)
-            } else {
-                try {
-                    activity.startService(Intent(activity, PlaybackService::class.java))
-                } catch (_: Exception) {
-                }
-                main.postDelayed({ PlaybackService.instance?.let(block) }, 180)
+                return@onUi
             }
+            if (promoteToForeground) activity.startPlaybackServiceForeground() else activity.startPlaybackService()
+            // 서비스 onCreate가 끝날 때까지 짧게 재시도한다.
+            val waiter = object : Runnable {
+                private var tries = 0
+                override fun run() {
+                    val ready = PlaybackService.instance
+                    if (ready != null) {
+                        block(ready)
+                    } else if (tries++ < 20) {
+                        main.postDelayed(this, 60)
+                    }
+                }
+            }
+            main.postDelayed(waiter, 60)
         }
     }
 
@@ -41,13 +50,19 @@ class NativeBridge(private val activity: MainActivity) {
         onUi { activity.requestAudioPermissionIfNeeded() }
     }
 
+    /** SILVER/METAL 테마에 맞춰 상태바·내비게이션바 색과 아이콘 명암을 맞춘다 */
+    @JavascriptInterface
+    fun setTheme(theme: String) {
+        onUi { activity.applySystemBars(theme) }
+    }
+
     @JavascriptInterface
     fun listTracks(): String = try { TrackRepository.query(activity) } catch (_: Exception) { "[]" }
 
     @JavascriptInterface
     fun playTrack(id: String) {
         val trackId = id.toLongOrNull() ?: return
-        withService { it.playTrack(trackId) }
+        withService(promoteToForeground = true) { it.playTrack(trackId) }
     }
 
     @JavascriptInterface
@@ -62,7 +77,7 @@ class NativeBridge(private val activity: MainActivity) {
             return
         }
         if (ids.isEmpty()) return
-        withService { it.playQueue(ids, startIndex) }
+        withService(promoteToForeground = true) { it.playQueue(ids, startIndex) }
     }
 
     @JavascriptInterface
@@ -72,7 +87,7 @@ class NativeBridge(private val activity: MainActivity) {
 
     @JavascriptInterface
     fun resume() {
-        withService { it.resumePlayback() }
+        withService(promoteToForeground = true) { it.resumePlayback() }
     }
 
     @JavascriptInterface

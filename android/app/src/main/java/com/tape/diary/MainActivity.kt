@@ -8,14 +8,20 @@ import android.graphics.Color
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.view.ViewGroup
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.widget.FrameLayout
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 
 /**
  * 테이프 다이어리 — WebView 껍데기.
@@ -30,6 +36,7 @@ import androidx.core.content.ContextCompat
  */
 class MainActivity : Activity() {
 
+    private lateinit var rootView: FrameLayout
     private lateinit var webView: WebView
     private var pageLoaded = false
     private var pendingTracks = false
@@ -42,12 +49,29 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        window.statusBarColor = Color.parseColor("#2a180e")
-        window.navigationBarColor = Color.parseColor("#22130b")
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        val initialBg = Color.parseColor("#eceef1")
 
-        webView = WebView(this)
-        webView.setBackgroundColor(Color.parseColor("#2a180e"))
-        setContentView(webView)
+        rootView = FrameLayout(this).apply { setBackgroundColor(initialBg) }
+        webView = WebView(this).apply { setBackgroundColor(initialBg) }
+        rootView.addView(
+            webView,
+            FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+        )
+        setContentView(rootView)
+        applySystemBars("silver")
+
+        // Android 15 edge-to-edge·3버튼 내비게이션·컷아웃 모두에서 WebView가 시스템 바를 침범하지 않게
+        // 루트 컨테이너에 안전 여백을 적용한다. 그러면 하단 버튼이 내비게이션 바에 가려지지 않는다.
+        ViewCompat.setOnApplyWindowInsetsListener(rootView) { v, insets ->
+            val bars = insets.getInsets(
+                WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
+            )
+            val ime = insets.getInsets(WindowInsetsCompat.Type.ime())
+            v.setPadding(bars.left, bars.top, bars.right, maxOf(bars.bottom, ime.bottom))
+            insets
+        }
+        ViewCompat.requestApplyInsets(rootView)
 
         val ws = webView.settings
         ws.javaScriptEnabled = true
@@ -75,9 +99,14 @@ class MainActivity : Activity() {
                 }
                 pendingFileCallback = filePathCallback
                 return try {
+                    // accept="image/*" 같은 지정이 있으면 선택기에서 해당 형식만 보여 준다
+                    val accepted = fileChooserParams?.acceptTypes.orEmpty()
+                        .flatMap { it.split(',') }
+                        .map { it.trim() }
+                        .firstOrNull { it.contains('/') && it != "*/*" }
                     val intent = Intent(Intent.ACTION_GET_CONTENT).apply {
                         addCategory(Intent.CATEGORY_OPENABLE)
-                        type = "*/*"
+                        type = accepted ?: "*/*"
                         putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
                     }
                     @Suppress("DEPRECATION")
@@ -108,11 +137,10 @@ class MainActivity : Activity() {
         webView.addJavascriptInterface(NativeBridge(this), "NativePlayer")
         webView.loadUrl("file:///android_asset/index.html")
 
-        // 재생 서비스 준비 (포그라운드 액티비티에서 startService → Media3가 재생 시작 시 포그라운드로 전환)
-        try {
-            startService(Intent(this, PlaybackService::class.java))
-        } catch (_: Exception) {
-        }
+        // 재생 서비스 인스턴스만 준비한다(백그라운드 서비스).
+        // 실제 재생이 시작될 때 NativeBridge가 foreground service로 승격 요청하고,
+        // Media3가 미디어 알림을 걸어 포그라운드 상태를 유지한다.
+        startPlaybackService()
 
         requestAudioPermissionIfNeeded()
         handleTapeIntent(intent)
@@ -155,6 +183,45 @@ class MainActivity : Activity() {
             } catch (_: Exception) {
             }
         }.start()
+    }
+
+    /** 실버/메탈 테마에 맞춰 상태바·내비게이션바 배경과 아이콘 명암을 바꾼다. */
+    @Suppress("DEPRECATION")
+    fun applySystemBars(theme: String) {
+        try {
+            val dark = theme == "metal"
+            val bg = Color.parseColor(if (dark) "#131518" else "#eceef1")
+            window.decorView.setBackgroundColor(bg)
+            if (::rootView.isInitialized) rootView.setBackgroundColor(bg)
+            if (::webView.isInitialized) webView.setBackgroundColor(bg)
+            window.statusBarColor = bg
+            window.navigationBarColor = bg
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                window.isStatusBarContrastEnforced = false
+                window.isNavigationBarContrastEnforced = false
+            }
+            WindowInsetsControllerCompat(window, window.decorView).apply {
+                isAppearanceLightStatusBars = !dark
+                isAppearanceLightNavigationBars = !dark
+            }
+        } catch (_: Exception) {
+        }
+    }
+
+    /** 재생 명령 전 서비스가 없을 때 백그라운드 서비스로 띄운다(포그라운드 액티비티에서 허용). */
+    fun startPlaybackService() {
+        try {
+            startService(Intent(this, PlaybackService::class.java))
+        } catch (_: Exception) {
+        }
+    }
+
+    /** 사용자가 재생을 시작할 때 호출: Android 8+에서도 재생이 유지되도록 foreground service로 시작한다. */
+    fun startPlaybackServiceForeground() {
+        try {
+            ContextCompat.startForegroundService(this, Intent(this, PlaybackService::class.java))
+        } catch (_: Exception) {
+        }
     }
 
     private fun hasAudioPermission(): Boolean =
@@ -235,8 +302,14 @@ class MainActivity : Activity() {
         }
     }
 
+    override fun onStart() {
+        super.onStart()
+        PlaybackService.instance?.setAppForeground(true)
+    }
+
     override fun onResume() {
         super.onResume()
+        PlaybackService.instance?.setAppForeground(true)
         if (pageLoaded && hasAudioPermission()) sendTracksToWeb()
         if (pageLoaded) {
             // 백그라운드에 다녀온 뒤 현재 곡·재생 시간·상태를 웹 UI와 동기화
@@ -254,6 +327,8 @@ class MainActivity : Activity() {
     }
 
     override fun onStop() {
+        // 화면이 꺼지거나 앱이 가려지면 VU/틱의 60ms JS 호출을 멈춘다(재생은 계속)
+        PlaybackService.instance?.setAppForeground(false)
         super.onStop()
     }
 

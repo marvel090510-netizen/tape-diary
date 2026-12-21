@@ -389,6 +389,27 @@ object TrackRepository {
         }
     }
 
+    // 공유 번들에 담긴 믹스테이프 대표 배경 사진을 최대 720px·JPEG 84% data URL로 맞춘다.
+    private fun playlistCoverDataUrl(cover: JSONObject?): String? {
+        if (cover == null) return null
+        val data = cover.optString("data")
+        if (data.isBlank()) return null
+        val mime = cover.optString("mime").ifBlank { "image/jpeg" }
+        return try {
+            val bytes = b64ToBytes(data)
+            val bmp = decodeScaled(bytes, 720)
+            if (bmp != null) {
+                val bos = ByteArrayOutputStream()
+                bmp.compress(Bitmap.CompressFormat.JPEG, 84, bos)
+                "data:image/jpeg;base64," + Base64.encodeToString(bos.toByteArray(), Base64.NO_WRAP)
+            } else {
+                "data:" + mime + ";base64," + data
+            }
+        } catch (_: Exception) {
+            "data:" + mime + ";base64," + data
+        }
+    }
+
     /**
      * 앨범아트를 고해상도 JPEG data URL로 만든다.
      * 1) MediaMetadataRetriever의 원본 embeddedPicture(최대 1024px로만 줄임, 확대 안 함)
@@ -616,6 +637,7 @@ object TrackRepository {
             pl.put("seed", bundle.optDouble("seed", 3.3))
             pl.put("spine", bundle.optString("spine"))
             pl.put("spineInk", bundle.optString("spineInk"))
+            playlistCoverDataUrl(bundle.optJSONObject("cover"))?.let { pl.put("coverUrl", it) }
             pl.put("imported", true)
             val res = JSONObject()
             res.put("ok", true)
@@ -692,6 +714,8 @@ object TrackRepository {
             out.put("seed", spec.optDouble("seed", 3.3))
             out.put("spine", spec.optString("spine"))
             out.put("spineInk", spec.optString("spineInk"))
+            val coverSpec = spec.optJSONObject("cover")
+            if (coverSpec != null) out.put("cover", coverSpec)
             val inTracks = spec.optJSONArray("tracks") ?: JSONArray()
             val outTracks = JSONArray()
             for (i in 0 until inTracks.length()) {

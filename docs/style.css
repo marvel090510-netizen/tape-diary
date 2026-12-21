@@ -12,7 +12,10 @@
   --ink-soft: #6d737a;
   --metal-hi: #ffffff;
   --metal-line: #b3b9c0;
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
 }
+/* 안드로이드 앱은 MainActivity가 WindowInsets로 안전 여백을 주므로 CSS 여백이 이중으로 붙지 않게 한다 */
+html.native-app { --safe-bottom: 0px; }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 html, body {
   margin: 0; padding: 0; width: 100%; height: 100%;
@@ -60,17 +63,6 @@ button { font-family: inherit; }
 /* ═══════════════════════ 최상단 바 ═══════════════════════ */
 .topbar { position: absolute; left: 0; top: 0; width: 390px; height: 122px; z-index: 30; pointer-events: none; }
 .topbar > * { pointer-events: auto; }
-.top-actions { position: absolute; left: 14px; top: 10px; display: flex; gap: 6px; z-index: 32; }
-.chrome-btn {
-  width: 34px; height: 32px; padding: 0; border-radius: 10px; cursor: pointer;
-  border: 1px solid #aab0b7; color: #3f454c;
-  background: linear-gradient(180deg, #fdfdfe 0%, #eef0f2 46%, #dde1e5 100%);
-  box-shadow: inset 0 1px 0 #fff, 0 1px 0 rgba(255,255,255,.85), 0 2px 4px rgba(72,80,90,.24);
-  display: flex; align-items: center; justify-content: center;
-  transition: transform .07s cubic-bezier(.28,1.8,.48,1), box-shadow .07s ease, filter .08s ease;
-}
-.chrome-btn svg { width: 17px; height: 17px; display: block; pointer-events: none; }
-.chrome-btn:active, .chrome-btn.is-down { transform: translateY(1.5px); box-shadow: inset 0 1px 2px rgba(60,68,78,.45), 0 0 0 rgba(0,0,0,0); filter: brightness(.95); transition-duration: .04s; }
 .mini-gear.top-gear {
   position: absolute; right: 14px; top: 10px; left: auto; width: 34px; height: 32px; border-radius: 10px; padding: 0;
   border: 1px solid #aab0b7; color: #4d545c; opacity: 1; z-index: 32;
@@ -82,7 +74,7 @@ button { font-family: inherit; }
 .mini-gear.top-gear svg { width: 17px; height: 17px; }
 .mini-gear.top-gear:active { opacity: 1; transform: rotate(24deg); filter: brightness(.95); }
 .brand-title {
-  position: absolute; left: 17px; top: 46px; margin: 0;
+  position: absolute; left: 17px; top: 11px; margin: 0;
   font-family: var(--font-serif); font-weight: 400; font-size: 24px; line-height: 30px;
   letter-spacing: 3.4px; white-space: nowrap;
   color: #a4a9af;
@@ -553,7 +545,7 @@ button { font-family: inherit; }
 .settings__panel {
   position: absolute; inset: 0; overflow-y: auto; touch-action: pan-y;
   background: linear-gradient(180deg, #f6f7f8 0%, #e9ebee 46%, #dfe2e6 100%);
-  padding: 14px 14px 26px; animation: setIn .26s cubic-bezier(.2,.85,.25,1) both;
+  padding: 14px 14px max(26px, calc(16px + var(--safe-bottom))); animation: setIn .26s cubic-bezier(.2,.85,.25,1) both;
 }
 @keyframes setIn { from { transform: translateX(7%); opacity: .25; } to { transform: none; opacity: 1; } }
 @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
@@ -592,7 +584,7 @@ button { font-family: inherit; }
 .modal { position: absolute; inset: 0; z-index: 70; display: flex; align-items: flex-end; justify-content: center; }
 .modal[hidden] { display: none; }
 .modal__backdrop { position: absolute; inset: 0; background: rgba(36,42,50,.55); -webkit-backdrop-filter: blur(2px); backdrop-filter: blur(2px); animation: fadeIn .22s ease both; }
-.modal__sheet { position: relative; width: 100%; max-height: 88%; overflow: hidden; border-radius: 22px 22px 0 0; padding: 12px 15px 20px; background: linear-gradient(180deg, #fbfcfd 0%, #eaecef 60%, #dfe2e6 100%); border-top: 1px solid #fff; box-shadow: 0 -14px 36px rgba(30,38,48,.4); animation: sheetUp .3s cubic-bezier(.2,.9,.25,1) both; }
+.modal__sheet { position: relative; width: 100%; max-height: 88%; overflow: hidden; border-radius: 22px 22px 0 0; padding: 12px 15px max(24px, calc(16px + var(--safe-bottom))); background: linear-gradient(180deg, #fbfcfd 0%, #eaecef 60%, #dfe2e6 100%); border-top: 1px solid #fff; box-shadow: 0 -14px 36px rgba(30,38,48,.4); animation: sheetUp .3s cubic-bezier(.2,.9,.25,1) both; }
 @keyframes sheetUp { from { transform: translateY(36px); opacity: .4; } to { transform: none; opacity: 1; } }
 .modal__head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .modal__head h3 { margin: 0; font-size: 14px; font-weight: 800; letter-spacing: .4px; color: #2f3338; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -627,7 +619,7 @@ button { font-family: inherit; }
 /* ═══════════════════════ 5차: VFD 시간 · 음악 추가 · 재질 스위치 ═══════════════════════ */
 
 .mini-pill {
-  position: absolute; top: 798px; height: 27px; padding: 0 11px 0 8px; margin: 0; border-radius: 14px; cursor: pointer; z-index: 5;
+  position: absolute; top: auto; bottom: calc(19px + var(--safe-bottom)); height: 27px; padding: 0 11px 0 8px; margin: 0; border-radius: 14px; cursor: pointer; z-index: 5;
   display: flex; align-items: center; gap: 3px; border: 1px solid #aab0b7;
   background: linear-gradient(180deg, #fdfdfe 0%, #eef0f2 46%, #dde1e5 100%);
   color: #4d545c; font-size: 10.5px; font-weight: 800; letter-spacing: .3px;
@@ -876,13 +868,12 @@ html[data-theme="metal"] .case-cover::after {
 }
 html[data-theme="metal"] .shelf-refl { opacity: .1; }
 
-html[data-theme="metal"] .mini-gear.top-gear,
-html[data-theme="metal"] .chrome-btn {
+html[data-theme="metal"] .mini-gear.top-gear {
   border: 1px solid #6a717b; color: #d6dce4;
   background: linear-gradient(180deg, #6d747e 0%, #50565f 46%, #383c43 100%);
   box-shadow: inset 0 1px 0 rgba(255,255,255,.36), 0 1px 0 rgba(255,255,255,.08), 0 2px 5px rgba(0,0,0,.5);
 }
-html[data-theme="metal"] .mini-gear.top-gear:active, html[data-theme="metal"] .chrome-btn:active { filter: brightness(.9); }
+html[data-theme="metal"] .mini-gear.top-gear:active { filter: brightness(.9); }
 html[data-theme="metal"] .mini-pill {
   border: 1px solid #6a717b;
   background: linear-gradient(180deg, #6d747e 0%, #50565f 46%, #383c43 100%);
@@ -1106,7 +1097,14 @@ html[data-theme="metal"] .seg-note { color: #9aa2ad; }
 .index-card .ic-bars { position: absolute; right: 7px; bottom: 14px; width: 26px; height: 16px; background: repeating-linear-gradient(90deg, #4c4338 0 1px, transparent 1px 3px, #4c4338 3px 4px, transparent 4px 6px); opacity: .55; }
 
 /* ── 믹스테이프 편집 모달 ── */
-.pl-body { display: flex; flex-direction: column; gap: 8px; padding-bottom: 10px; }
+.pl-body { display: flex; flex-direction: column; gap: 8px; padding-bottom: 14px; }
+.pl-cover-row { display: flex; align-items: center; gap: 10px; }
+.pl-cover-preview { flex: none; width: 74px; height: 50px; border-radius: 8px; overflow: hidden; border: 1px solid #c3c8ce; background: #1b1d22; box-shadow: inset 0 0 0 1px rgba(255,255,255,.18), 0 2px 5px rgba(40,48,58,.18); }
+.pl-cover-preview[hidden] { display: none; }
+.pl-cover-preview img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.pl-cover-btns { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.pl-cover-btns .mini-btn { height: 30px; padding: 0 12px; border-radius: 15px; }
+html[data-theme="metal"] .pl-cover-preview { border-color: #5f6670; background: #181b20; }
 .pl-selected, .pl-pool { display: flex; flex-direction: column; gap: 5px; max-height: 150px; overflow-y: auto; padding: 2px; }
 .pl-pool-row {
   display: flex; align-items: center; gap: 7px; padding: 6px 8px; border-radius: 9px; border: 1px solid #d2d7dd;
